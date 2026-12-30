@@ -281,26 +281,17 @@ The planner fuses consecutive products up to the mode budget. Set `fusion_depth=
 
 For a real product $A_{m×k} B_{k×n}$ the compiler allocates $m+k+n$ vacuum modes. Each vacuum quadrature has variance $1/2$ in MQC3 units. The first bank of controlled-Z gates adds $A^T X_0$ to the middle momentum. A rotation by $-\pi/2$ turns it into the middle position. The next bank then gives
 
-```math
-X_1=P_{1,0}+A^T X_0,\qquad P_2=P_{2,0}+B^T X_1.
-```
+$X_1 = P_{1,0} + A^T X_0,\qquad P_2 = P_{2,0} + B^T X_1$.
 
 The cross-covariance of the endpoints recovers the product.
 
-```math
-2\mathrm{Cov}(X_0,P_2)=AB.
-```
+$2\mathrm{Cov}(X_0, P_2) = AB$.
 
 This identity uses independent initial modes. A balanced beam splitter mixes the first output with an interior quadrature. The decoder recombines the two homodyne channels before applying the covariance identity. The compiler rescales each bank by a power of two and records the sum of exponents for reconstruction. Additional CZ banks and rotations implement longer chains in the same circuit. The simulator propagates the actual MQC3 gates as a real linear quadrature map $H$. It returns $HH^T/2$ analytically or estimates covariance from independent vacuum draws using divisor $S-1$.
 
 For complex matrices, the first bank carries $[\Re A,\Im A]$. Each following bank carries the real block matrix
 
-```math
-\begin{pmatrix}
-  \Re B & \Im B \\
-  -\Im B & \Re B
-\end{pmatrix}.
-```
+$`\begin{pmatrix} \Re B & \Im B \\ -\Im B & \Re B \end{pmatrix}`$.
 
 Reading the two output halves gives the real and imaginary parts. A complex product therefore needs $m+2k+2n$ modes.
 
