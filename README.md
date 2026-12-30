@@ -1,16 +1,24 @@
-# TNEQ-MQC
+# <img src="docs/figures/tneq-mqc.svg" width="34" height="34" alt=""> TNEQ-MQC [![CI](https://github.com/ChaoLiAtRIKEN/tneq-mqc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ChaoLiAtRIKEN/tneq-mqc/actions/workflows/ci.yml)
 
-**Run tensor contractions with light.** Turn a NumPy-style `einsum` or a [TNEQ model](#use-a-tneq-model) into optical circuits. Run multiple products in parallel or link them in a chain. Try the simulator on your laptop, then take the same calculation to MQC3 hardware.
+**Run tensor contractions with light.** Build a model in [TNEQ](https://github.com/minogame/tneq-qc) or write a NumPy-style `einsum`. TNEQ-MQC can fuse a chain of matrix products into a single optical circuit. Try it on a laptop, then run the same contraction on MQC3 hardware.
 
-[Quick start](#quick-start) · [Hardware experiments](#hardware-experiments) · [Examples](#examples) · [TNEQ](#use-a-tneq-model) · [Hardware setup](docs/hardware.md) · [中文指南](docs/zh.md)
+[Quick start](#quick-start) · [Architecture](#architecture) · [ASCII graph](#ascii-graph) · [Application gallery](#application-gallery) · [Hardware](#hardware-experiments) · [中文指南](docs/zh.md)
 
 ![One MNIST 5, its CPU reconstruction and the mean of three QPU reconstructions. Structural similarity to the target is 0.971 for the CPU and 0.958 for the QPU. The final panel shows the absolute difference between the two reconstructions.](docs/figures/mnist-reconstruction.png)
 
-**Can light reconstruct a handwritten 5?** We fitted two tensors to one MNIST image on a CPU, then combined them on a 73-mode MQC3 circuit. Averaging three runs gave a structural similarity of **0.958** to the original. [See how it works](docs/experiments.md#image-reconstruction) or [draw a 5 in your terminal](#draw-a-5-in-your-terminal).
+**Can light reconstruct a handwritten 5?** We fitted two tensors to one MNIST image on a CPU, then contracted them on a 73-mode MQC3 circuit. Averaging three hardware runs gave a structural similarity of **0.958** to the original. [Explore the two tensors](#ascii-graph) · [See the measurements](docs/experiments.md#image-reconstruction)
+
+## Architecture
+
+![A TNEQ model or NumPy arrays enter the TNEQ-MQC compiler. A simulator or MQC3 runs the resulting circuits. The CPU decodes the readout into a tensor.](docs/figures/architecture.svg)
+
+- **Define a network.** [TNEQ](#use-a-tneq-model) handles modeling and training with PyTorch. Select `strategy="mqc"` for optical inference. [NumPy users](#start-with-numpy) can call `OpticalEngine` directly.
+- **Fit the circuit.** The planner fuses consecutive products, splits oversized products into tiles and can pack independent products into one calibrated graph. Each circuit has a budget of **100 optical modes**.
+- **Read the result.** Use ideal simulation, simulate a finite number of shots or connect a [hardware executor](docs/hardware.md). The CPU decodes correlations between measured signals and restores the tensor's scale and shape.
 
 ## Quick start
 
-**All nine numbered demos run locally without a hardware account or API key.** These commands use Python 3.10+ on macOS or Linux. If you already have the repository, start inside it at the `venv` step.
+The nine [numbered examples](#examples) run locally without a hardware account or API key. Start with Python 3.10+ on macOS or Linux.
 
 ```bash
 git clone https://github.com/ChaoLiAtRIKEN/tneq-mqc.git
@@ -23,9 +31,9 @@ python examples/01_matrix_multiplication.py
 
 Look for `Modes used 7` between the ideal and sampled results. Installation downloads [MQC3 1.0.0](requirements.txt) from GitHub. If you already have that SDK, use `python -m pip install .`.
 
-### Your first optical contraction
+### Start with NumPy
 
-Paste this into Python to simulate the same 33 × 33 product we tested on MQC3. The assertion checks every entry against NumPy.
+Simulate the same 33 × 33 product we tested on MQC3 and check every output against NumPy.
 
 ```python
 import numpy as np
@@ -65,52 +73,112 @@ With the original 33 × 33 inputs and seed 10, expect about **6.50%** simulated 
 
 </details>
 
-### Draw a 5 in your terminal
+### Use a TNEQ model
 
-Try a toy version of the opening experiment. One matrix stores three strokes. The other picks a stroke for each row. The patterns are hand-coded, so you can run it without MNIST or trained weights.
+From the same environment, add the [tested TNEQ revision](docs/tneq.md) and the dependencies for the digit examples. If you already have the checkout, skip the clone. Repeat the `export` line in each new shell.
 
-<details>
-<summary><strong>Show the code and the resulting digit</strong></summary>
-
-```python
-import numpy as np
-from tneq_mqc import OpticalEngine
-
-rows = np.eye(3)[[0, 1, 1, 0, 2, 2, 0]]
-strokes = np.array([[1, 1, 1, 1, 1],
-                    [1, 0, 0, 0, 0],
-                    [0, 0, 0, 0, 1]], dtype=float)
-
-pixels = OpticalEngine().matmul(rows, strokes)
-for row in pixels:
-    print("".join("██" if value > 0.5 else "  " for value in row))
+```bash
+git clone https://github.com/minogame/tneq-qc.git .deps/tneq-qc
+git -C .deps/tneq-qc checkout 716ddf520a70b265be2a8fccb5d4619c137725b7
+export PYTHONPATH="$PWD/.deps/tneq-qc${PYTHONPATH:+:$PYTHONPATH}"
+python -m pip install -e '.[tneq,applications]'
+python examples/tneq_chains.py
 ```
+
+The script checks a matrix product, an inner product, an eleven-matrix chain and an Ising correlation. Each fits in one simulated circuit. [Use an existing model or checkpoint](docs/tneq.md#load-a-trained-born-machine).
+
+## ASCII graph
+
+Two lines describe the network behind the handwritten 5. Each letter identifies a tensor. Both rows pass through the same **A** and **B**. The numbers give the dimensions of the connecting and open legs.
 
 ```text
-██████████
-██
-██
-██████████
-        ██
-        ██
-██████████
+-7-A-8-B-4-
+-7-A-1-B-4-
 ```
 
-Swap `1` and `2` in the row selection to draw a 2.
+![Tensors A and B share legs of size 8 and 1. Grouping the outer legs gives a 49 by 8 matrix and an 8 by 16 matrix. Reordering the 784 outputs reconstructs a 28 by 28 digit.](docs/figures/mnist-graph.png)
 
-</details>
+The two left legs give **7 × 7 = 49** rows. The right legs give **4 × 4 = 16** columns. The shared legs contribute **8 × 1 = 8** modes, for **49 + 8 + 16 = 73** in total.
+
+Switch from `einsum_default` to `mqc` to compare classical and optical contraction on the same model. This example uses random weights to check the wiring. The [MNIST script](examples/tneq_images.py) learns the weights shown above.
+
+```python
+import torch
+from tneq_qc import BackendFactory, EngineCommon, QCTN
+from tneq_mqc import OpticalEngine, use_engine
+
+graph = """-7-A-8-B-4-
+-7-A-1-B-4-"""
+backend = BackendFactory.create_backend("pytorch", device="cpu", dtype="float64")
+model = QCTN(graph, backend=backend).auto_init()
+cpu = EngineCommon(backend, strategy="einsum_default")
+optical = EngineCommon(backend, strategy="mqc")
+
+with torch.no_grad(), use_engine(OpticalEngine()) as run:
+    ref = cpu.contract(model)
+    out = optical.contract(model)
+    torch.testing.assert_close(ref.tensor * ref.scale, out.tensor * out.scale)
+    pixels = (out.tensor * out.scale).permute(2, 0, 3, 1).reshape(28, 28)
+    print(tuple(pixels.shape), run.stats.circuits, run.stats.peak_modes)
+```
+
+The last line prints `(28, 28) 1 73`. The permutation pairs each 7-dimensional index with a 4-dimensional index to form the two image coordinates.
+
+## Application gallery
+
+Run these examples locally after [TNEQ setup](#use-a-tneq-model). The **Hardware** sections show recorded MQC3 measurements. The commands run in simulation.
+
+### Reconstruct an MNIST image
+
+**Hardware** · [See the CPU and QPU images](docs/experiments.md#image-reconstruction) · [Source](examples/tneq_images.py)
+
+Save a single 28 × 28 image as `image.npy` and run `python examples/tneq_images.py --mnist image.npy`. The script normalizes the image, fits two tensors on the CPU and compares the optical reconstruction with the classical fit. For a toy version with no dataset, [draw a 5 in the terminal](#draw-a-5-in-your-terminal).
+
+### Contract eleven matrices in one circuit
+
+**Hardware** · [Source](examples/tneq_chains.py) · [Reproduce the calculation](docs/experiments.md#one-circuit-for-a-matrix-chain)
+
+![Logical coupling map for the chain. Two endpoint modes flank twelve groups of eight modes. The NumPy result is −1.154807 and the mean of four hardware runs is −1.155179.](docs/figures/matrix-chain.png)
+
+Two length-eight vectors enclose eleven 8 × 8 orthogonal matrices. The compiler fuses **12 products into one 98-mode circuit**. The CPU reads one scalar at the end. The measured mean of four runs was **−1.155179**, compared with **−1.154807** from NumPy.
+
+### Classify handwritten 3s and 5s
+
+**Hardware** · [Source](examples/tneq_images.py) · [Test split and selection](docs/experiments.md#digit-classification)
+
+![All 20 hardware test images grouped by true digit. MQC3 predicted nine of ten 3s and all ten 5s correctly. The orange image is the one misclassified 3.](docs/figures/digit-classification.png)
+
+The CPU maps four patches of each 8 × 8 image to four matrices. One 14-mode circuit contracts them into a score. On a balanced subset of 20 test images, **MQC3 matched all 20 CPU predictions**, including the one mistake.
+
+Run `python examples/tneq_images.py` to train on scikit-learn’s digits and evaluate the full test split. The ideal simulator got **89 of 92** right.
+
+### Generate 32 images with a Born machine
+
+**Ideal simulation** · [Source](examples/tneq_born_digits.py) · [How batched sampling works](docs/tneq.md#batched-born-sampling)
+
+![All 32 binary 8 by 8 samples from the ideal simulator, in draw order. Some resemble a 3 or 5 and some have fragmented strokes.](docs/figures/born-samples.png)
+
+A matrix product state learns from binary versions of the same 3s and 5s. Each optical step updates all 32 images together. The CPU then draws two pixels per image. The gallery shows every sample in order after **32 sequential steps**. [Reproduce the samples](docs/experiments.md#born-machine-samples).
+
+```bash
+python examples/tneq_born_digits.py --output generated.npy
+```
+
+### Measure spin correlations in an Ising chain
+
+**Ideal simulation** · [Source](examples/tneq_chains.py) · [Reproduce the curve](docs/experiments.md#ising-correlations)
+
+![Simulated correlations at 11 separations agree with the exact decay for an open one-dimensional Ising chain at zero field and beta J equal to 2. At separation 49 the correlation is 0.166105.](docs/figures/ising-correlation.png)
+
+How strongly are the ends of a 50-spin chain correlated? At zero field and βJ = 2, contracting **49 transfer matrices in one 100-mode circuit** gives **C(49) = 0.166105**. Run `python examples/tneq_chains.py` to check this endpoint against the exact solution.
 
 ## Hardware experiments
 
 ### What fits in one optical circuit?
 
-- **Multiply two 33 × 33 matrices.** This is the largest pair of real square matrices that fits in the current layout. One run produced 1,089 entries with **13.16% relative error** against NumPy at 8,192 shots.
-- **Run four products in parallel.** MQC3 multiplied four different 3 × 3 matrices by the same matrix in a single set of 8,192 shots. The batch had **3.60% relative error**. [Preview batch packing offline](examples/09_hardware.py).
-- **Chain 12 products together.** Two vectors and eleven 8 × 8 matrices fit in 98 modes. The CPU decodes a single number at the end, with no need to send intermediate products back to the device.
-
-![Logical coupling map for the chain. Two endpoint modes flank twelve groups of eight modes. The NumPy result is −1.154807 and the mean of four hardware runs is −1.155179.](docs/figures/matrix-chain.png)
-
-[Run the chain in the simulator](docs/experiments.md#one-circuit-for-a-matrix-chain). The planner now fuses as many consecutive products as the mode budget allows. Set `fusion_depth=8` to retain the 0.3.0 depth limit.
+- **33 × 33 matrix multiplication.** One run produced 1,089 entries with **13.16% relative error** against NumPy at 8,192 shots. This is the largest real square pair that fits in the current layout.
+- **98-dimensional inner product.** Two length-98 real vectors use all 100 modes and produce one scalar. The first run had **2.66% relative error**.
+- **Four products in parallel.** MQC3 multiplied four different 3 × 3 matrices by the same matrix in one set of 8,192 shots. The batch had **3.60% relative error**. [Preview packing offline](examples/09_hardware.py).
 
 ### Do more shots help?
 
@@ -157,35 +225,38 @@ python examples/07_discrete_sampling.py trained.npz
 
 </details>
 
-## Use a TNEQ model
+### Draw a 5 in your terminal
 
-[TNEQ](https://github.com/minogame/tneq-qc) lets you build and train tensor networks from circuit layouts. Keep your model and switch to `strategy="mqc"` for optical inference with PyTorch. The standalone NumPy examples work without TNEQ.
+Try a toy version of the opening experiment. One matrix stores three strokes. The other picks a stroke for each row. The patterns are hand-coded, so you can run it without MNIST or trained weights.
 
-[Install the optional TNEQ dependencies and pinned checkout](docs/tneq.md), then run this three-site example.
+<details>
+<summary><strong>Show the code and the resulting digit</strong></summary>
 
 ```python
-import tneq_mqc
-from tneq_qc import BackendFactory, EngineCommon, QCTN, QCTNHelper
+import numpy as np
+from tneq_mqc import OpticalEngine
 
-backend = BackendFactory.create_backend("pytorch", device="cpu", dtype="float64")
-model = QCTN(QCTNHelper.mps(3, bond_dim=2), backend=backend).auto_init()
-engine = EngineCommon(backend="pytorch", strategy="mqc")
-result = engine.contract(model)
-print(result.tensor * result.scale)
+rows = np.eye(3)[[0, 1, 1, 0, 2, 2, 0]]
+strokes = np.array([[1, 1, 1, 1, 1], [1, 0, 0, 0, 0], [0, 0, 0, 0, 1]], dtype=float)
+
+pixels = OpticalEngine().matmul(rows, strokes)
+for row in pixels:
+    print("".join("██" if value > 0.5 else "  " for value in row))
 ```
 
-This runs locally by default. The `mqc` strategy supports inference only. Use `torch.no_grad()` for trainable weights. [Load a checkpoint](examples/tneq_inference.py).
-
-Run the [TNEQ applications](docs/tneq.md#handwritten-digits) locally. The first script checks a 33 × 33 product, a 98-dimensional inner product, eleven orthogonal matrices between two vectors and a 50-spin Ising correlation. Each [chain](docs/tneq.md#automatic-chain-fusion) fits in one optical circuit.
-
-```bash
-python examples/tneq_chains.py
-python -m pip install -e '.[applications]'
-python examples/tneq_images.py        # Train and classify handwritten 3s and 5s
-python examples/tneq_born_digits.py   # Generate 32 binary images
+```text
+██████████
+██
+██
+██████████
+        ██
+        ██
+██████████
 ```
 
-For a single MNIST reconstruction, pass a local 28 × 28 NumPy image to `python examples/tneq_images.py --mnist image.npy`. The other digit demos use the 8 × 8 dataset bundled with scikit-learn.
+Swap `1` and `2` in the row selection to draw a 2.
+
+</details>
 
 ## Connect to MQC3
 
@@ -193,7 +264,7 @@ Already have device access? [Prepare a calibrated graph](docs/hardware.md#prepar
 
 ## Under the hood
 
-TNEQ-MQC plans the contraction and maps matrix products to optical gates. A simulator or the MQC3 device runs the circuit. Your CPU recovers the output from correlations between the measured signals.
+The planner fuses consecutive products up to the mode budget. Set `fusion_depth=8` to retain the earlier 0.3.0 cap. [Explore automatic fusion](docs/tneq.md#automatic-chain-fusion).
 
 <details>
 <summary><strong>Check mode limits, circuit counts and fallback behavior</strong></summary>
@@ -235,8 +306,12 @@ Reading the two output halves gives the real and imaginary parts. A complex prod
 
 </details>
 
+## Related projects and citation
+
+[TNEQ-QC](https://github.com/minogame/tneq-qc) provides the modeling and training framework. The [MQC3 SDK](https://github.com/HidehiroYonezawa/mqc3) provides optical circuits and hardware interfaces. For research use, cite [TNEQ-MQC](CITATION.cff) and record the commit you ran.
+
 ## Project links
 
-[Contributing](CONTRIBUTING.md) · [CI](https://github.com/ChaoLiAtRIKEN/tneq-mqc/actions/workflows/ci.yml) · [Benchmarks](docs/benchmark.md) · [Extension interfaces](docs/v3.md) · [Security](SECURITY.md) · [Release checklist](docs/releasing.md) · [Citation](CITATION.cff)
+[Contributing](CONTRIBUTING.md) · [CI](https://github.com/ChaoLiAtRIKEN/tneq-mqc/actions/workflows/ci.yml) · [Benchmarks](docs/benchmark.md) · [Extension interfaces](docs/v3.md) · [Security](SECURITY.md) · [Release checklist](docs/releasing.md)
 
 TNEQ-MQC is available under the [MIT license](LICENSE). TNEQ and MQC3 keep their own licenses.

@@ -1,6 +1,8 @@
 include README.md LICENSE requirements.txt CITATION.cff CHANGELOG.md CONTRIBUTING.md SECURITY.md
 recursive-include docs *.md
 include docs/figures/mnist-reconstruction.png docs/figures/matrix-chain.png docs/figures/shot-budget.png
+include docs/figures/tneq-mqc.svg docs/figures/architecture.svg docs/figures/mnist-graph.png
+include docs/figures/digit-classification.png docs/figures/born-samples.png docs/figures/ising-correlation.png
 recursive-include examples *.py
 recursive-include tests *.py
 recursive-include benchmarks *.py *.sh *.md

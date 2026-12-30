@@ -1,8 +1,8 @@
-# Hardware experiments behind the README
+# Experiments behind the README
 
-The [three figures](../README.md) use measurements from TNEQ-MQC 0.3.0 and MQC3 1.0.0. Each hardware run used 8,192 shots, one optical graph and no fallback to classical matrix multiplication. Host code prepared inputs and decoded the measured correlations.
+The [README](../README.md) shows recorded MQC3 measurements for MNIST reconstruction, the matrix chain, the shot budget and digit classification. They used TNEQ-MQC 0.3.0 and MQC3 1.0.0. Each hardware run used 8,192 shots, one optical graph and no fallback to classical matrix multiplication. Host code prepared inputs and decoded the measured correlations.
 
-These demonstrations used different inputs or runs from the [20-output validation campaign](qpu.md). The snippets below reproduce the classical references and ideal chain simulation offline. The numerical summaries describe recorded hardware runs. No device credentials or raw shots are included.
+The hardware demonstrations used different inputs or runs from the [20-output validation campaign](qpu.md). The [Born samples](#born-machine-samples) and [Ising results](#ising-correlations) use ideal simulation. Follow the [TNEQ setup](../README.md#use-a-tneq-model) to run the TNEQ examples offline. No device credentials or raw shots are included.
 
 ## Image reconstruction
 
@@ -10,7 +10,7 @@ These demonstrations used different inputs or runs from the [20-output validatio
 
 We used image 0 from the MNIST training split, a handwritten 5. We divided pixel intensities by 255, normalized the image to unit Frobenius norm and fitted two tensors with 1,000 Adam steps in float64. This experiment measures reconstruction of that one training image.
 
-The cores have shapes `(7, 7, 8, 1)` and `(8, 1, 4, 4)`. Their shared bond has dimension 8. The contraction `ijax,axuv->iujv` yields a tensor of shape `(7, 4, 7, 4)`. Reshaping it restores the 28 × 28 image. The compiled product uses 16 + 8 + 49 = 73 logical modes.
+The [ASCII graph](../README.md#ascii-graph) figure displays the learned matrices and the classical fit. The cores have shapes `(7, 7, 8, 1)` and `(8, 1, 4, 4)`. Their shared bond has dimension 8. The contraction `ijax,axuv->iujv` yields a tensor of shape `(7, 4, 7, 4)`. Reshaping it restores the 28 × 28 image. The compiled product uses 16 + 8 + 49 = 73 logical modes.
 
 We restored the original norm before scoring. We averaged the three decoded images pixel by pixel. Structural similarity (SSIM) uses a 7 × 7 window and data range 1. Relative error is the Frobenius norm of the difference divided by the norm of the reference.
 
@@ -84,5 +84,40 @@ import numpy as np
 a, b = np.random.default_rng(20261231).uniform(-1, 1, (2, 33, 33))
 u, v = np.random.default_rng(42).uniform(-1, 1, (2, 98))
 print(np.linalg.norm(a @ b))  # approximately 63.119295
-print(u @ v)                  # approximately 4.761771
+print(u @ v)  # approximately 4.761771
+```
+
+## Digit classification
+
+[Run the classifier](../examples/tneq_images.py) with `python examples/tneq_images.py`. The classifier and the Born machine both use 8 × 8 images from the digits dataset bundled with scikit-learn. We kept labels 3 and 5 and used a stratified 75/25 split with seed 42. That left 273 training images and 92 held-out images. The ideal classifier correctly labeled 89 of 92.
+
+The [hardware panel](../README.md#classify-handwritten-3s-and-5s) shows a balanced subset of the held-out split. We used NumPy's `default_rng(42)` to draw ten indices per class without replacement, starting with 3, then shuffled the combined list. The figure groups the measured images by true digit and keeps acquisition order within each group.
+
+Each 4 × 4 patch yields a matrix. The four matrices have widths 1, 4, 4, 4 and 1 along the chain, so each score takes one 14-mode circuit. A negative score predicts 3. Zero or a positive score predicts 5. At 8,192 shots per image, the QPU and CPU agreed on every label. They got nine of the ten 3s and all ten 5s right. No multi-image packing was used for this measurement.
+
+## Born machine samples
+
+Run `python examples/tneq_born_digits.py --output generated.npy` with a new output path. The [script](../examples/tneq_born_digits.py) thresholds the training images at 8 on the original 0–16 intensity scale. It fits a binary matrix product state with bond dimension 8, then groups consecutive pixels in pairs. Each pair is a site with four possible outcomes.
+
+The [gallery](../README.md#generate-32-images-with-a-born-machine) shows the entire batch from seed 42, ordered left to right across each row. The ideal simulator used 32 circuits in sequence, peaking at 72 modes. The CPU draws the next pair of pixels for each of the 32 samples after every contraction. The saved array has shape `(32, 8, 8)`. Retraining with different library versions can change individual draws.
+
+## Ising correlations
+
+The [Ising figure](../README.md#measure-spin-correlations-in-an-ising-chain) compares the open-chain correlation at zero field against the exact expression `tanh(βJ) ** r`. The line is the analytical solution at βJ = 2. The points are independent ideal simulations, one circuit per separation. The highlighted point corresponds to 50 spins, 49 transfer matrices and 48 fused matrix products.
+
+After [TNEQ setup](../README.md#use-a-tneq-model), run this from the repository root to compute the plotted points.
+
+```python
+import numpy as np
+from examples.tneq_chains import correlation, ising_chain
+from tneq_mqc import OpticalEngine
+from tneq_mqc.tneq import contract_chain
+
+for r in (2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 49):
+    engine = OpticalEngine()
+    weights = contract_chain(ising_chain(k=2.0, distance=r), engine=engine)
+    value = correlation(weights)
+    np.testing.assert_allclose(value, np.tanh(2.0) ** r, rtol=1e-12, atol=1e-12)
+    assert engine.stats.circuits == 1 and engine.stats.peak_modes == 2 * (r + 1)
+    print(r, value)
 ```

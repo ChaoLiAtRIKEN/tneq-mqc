@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="395" viewBox="0 0 1120 395" role="img" aria-labelledby="title desc">
+  <title id="title">TNEQ-MQC architecture</title>
+  <desc id="desc">TNEQ graphs and NumPy inputs share an optical planner. It fuses chains and maps products to simulator or MQC3 circuits. The CPU decodes correlations, restores scales and shapes the result.</desc>
+  <rect x="0" y="0" width="1120" height="395" rx="0" fill="#0B1727" stroke="none" stroke-width="1"/>
+  <text x="36" y="46" text-anchor="start" fill="#63E5CC" font-size="20" font-weight="600" font-family="Arial, Helvetica, sans-serif">01</text>
+  <text x="74" y="47" text-anchor="start" fill="#F2F8FE" font-size="27" font-weight="700" font-family="Arial, Helvetica, sans-serif">Define</text>
+  <text x="324" y="46" text-anchor="start" fill="#63E5CC" font-size="20" font-weight="600" font-family="Arial, Helvetica, sans-serif">02</text>
+  <text x="362" y="47" text-anchor="start" fill="#F2F8FE" font-size="27" font-weight="700" font-family="Arial, Helvetica, sans-serif">Compile</text>
+  <text x="661" y="46" text-anchor="start" fill="#63E5CC" font-size="20" font-weight="600" font-family="Arial, Helvetica, sans-serif">03</text>
+  <text x="699" y="47" text-anchor="start" fill="#F2F8FE" font-size="27" font-weight="700" font-family="Arial, Helvetica, sans-serif">Execute</text>
+  <text x="932" y="46" text-anchor="start" fill="#63E5CC" font-size="20" font-weight="600" font-family="Arial, Helvetica, sans-serif">04</text>
+  <text x="970" y="47" text-anchor="start" fill="#F2F8FE" font-size="27" font-weight="700" font-family="Arial, Helvetica, sans-serif">Decode</text>
+  <path d="M36 70H1084" fill="none" stroke="#2F465F" stroke-width="1.5" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M217 128 C273 128 250 205 304 205" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M579 205 C638 205 613 128 674 128" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M667 121l10 7 -10 7Z" fill="#63E5CC"/>
+  <path d="M831 128 C898 128 859 205 944 205" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M217 281 C273 281 250 205 304 205" fill="none" stroke="#C0ABFF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M579 205 C638 205 613 281 674 281" fill="none" stroke="#C0ABFF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M667 274l10 7 -10 7Z" fill="#C0ABFF"/>
+  <path d="M831 281 C898 281 859 205 944 205" fill="none" stroke="#C0ABFF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M292 205 H319" fill="none" stroke="#B5C9DD" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M311 197.3l11 7.699999999999999 -11 7.699999999999999Z" fill="#B5C9DD"/>
+  <path d="M932 205H955" fill="none" stroke="#B5C9DD" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M946 197.3l11 7.699999999999999 -11 7.699999999999999Z" fill="#B5C9DD"/>
+  <path d="M55 128H197" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M77 128v-23" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="77" cy="128" r="10" fill="#07101C" stroke="#63E5CC" stroke-width="3"/>
+  <circle cx="77" cy="128" r="4" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <path d="M110 128v23" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="110" cy="128" r="10" fill="#07101C" stroke="#63E5CC" stroke-width="3"/>
+  <circle cx="110" cy="128" r="4" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <path d="M143 128v-23" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="143" cy="128" r="10" fill="#07101C" stroke="#63E5CC" stroke-width="3"/>
+  <circle cx="143" cy="128" r="4" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <path d="M176 128v23" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="176" cy="128" r="10" fill="#07101C" stroke="#63E5CC" stroke-width="3"/>
+  <circle cx="176" cy="128" r="4" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <text x="126" y="189" text-anchor="middle" fill="#F2F8FE" font-size="24" font-weight="700" font-family="Arial, Helvetica, sans-serif">TNEQ model</text>
+  <text x="126" y="216" text-anchor="middle" fill="#B5C9DD" font-size="20" font-weight="500" font-family="Arial, Helvetica, sans-serif">QCTN on PyTorch</text>
+  <rect x="65" y="260" width="12" height="12" rx="2" fill="#5b4b98" stroke="none" stroke-width="1"/>
+  <rect x="65" y="275" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="65" y="290" width="12" height="12" rx="2" fill="#8065bc" stroke="none" stroke-width="1"/>
+  <rect x="80" y="260" width="12" height="12" rx="2" fill="#8065bc" stroke="none" stroke-width="1"/>
+  <rect x="80" y="275" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="80" y="290" width="12" height="12" rx="2" fill="#5b4b98" stroke="none" stroke-width="1"/>
+  <rect x="95" y="260" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="95" y="275" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="95" y="290" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="146" y="260" width="12" height="12" rx="2" fill="#5b4b98" stroke="none" stroke-width="1"/>
+  <rect x="146" y="275" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="146" y="290" width="12" height="12" rx="2" fill="#8065bc" stroke="none" stroke-width="1"/>
+  <rect x="161" y="260" width="12" height="12" rx="2" fill="#8065bc" stroke="none" stroke-width="1"/>
+  <rect x="161" y="275" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="161" y="290" width="12" height="12" rx="2" fill="#5b4b98" stroke="none" stroke-width="1"/>
+  <rect x="176" y="260" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="176" y="275" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <rect x="176" y="290" width="12" height="12" rx="2" fill="#C0ABFF" stroke="none" stroke-width="1"/>
+  <path d="M119 274l13 13M132 274l-13 13" fill="none" stroke="#C0ABFF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="342" text-anchor="middle" fill="#F2F8FE" font-size="24" font-weight="700" font-family="Arial, Helvetica, sans-serif">NumPy arrays</text>
+  <text x="126" y="370" text-anchor="middle" fill="#B5C9DD" font-size="20" font-weight="500" font-family="Arial, Helvetica, sans-serif">einsum or matmul</text>
+  <text x="452" y="123" text-anchor="middle" fill="#63E5CC" font-size="28" font-weight="700" font-family="Arial, Helvetica, sans-serif">TNEQ-MQC</text>
+  <path d="M337 155h230" fill="none" stroke="#7496B6" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M337 180h230" fill="none" stroke="#7496B6" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M337 205h230" fill="none" stroke="#7496B6" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M337 230h230" fill="none" stroke="#7496B6" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M337 255h230" fill="none" stroke="#7496B6" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M357 155v25" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="357" cy="155" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <circle cx="357" cy="180" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <path d="M357 205v25" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="357" cy="205" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <circle cx="357" cy="230" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <path d="M451 180v25" fill="none" stroke="#C0ABFF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="451" cy="180" r="5.5" fill="#C0ABFF" stroke="none" stroke-width="2"/>
+  <circle cx="451" cy="205" r="5.5" fill="#C0ABFF" stroke="none" stroke-width="2"/>
+  <path d="M451 230v25" fill="none" stroke="#C0ABFF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="451" cy="230" r="5.5" fill="#C0ABFF" stroke="none" stroke-width="2"/>
+  <circle cx="451" cy="255" r="5.5" fill="#C0ABFF" stroke="none" stroke-width="2"/>
+  <path d="M545 155v25" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="545" cy="155" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <circle cx="545" cy="180" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <path d="M545 205v25" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="545" cy="205" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <circle cx="545" cy="230" r="5.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <rect x="394" y="170" width="20" height="20" rx="4" fill="#0B1727" stroke="#FFA770" stroke-width="2"/>
+  <path d="M400 184l8 -8" fill="none" stroke="#FFA770" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="394" y="220" width="20" height="20" rx="4" fill="#0B1727" stroke="#FFA770" stroke-width="2"/>
+  <path d="M400 234l8 -8" fill="none" stroke="#FFA770" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="488" y="195" width="20" height="20" rx="4" fill="#0B1727" stroke="#FFA770" stroke-width="2"/>
+  <path d="M494 209l8 -8" fill="none" stroke="#FFA770" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="488" y="245" width="20" height="20" rx="4" fill="#0B1727" stroke="#FFA770" stroke-width="2"/>
+  <path d="M494 259l8 -8" fill="none" stroke="#FFA770" stroke-width="2.2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="452" y="304" text-anchor="middle" fill="#F2F8FE" font-size="23" font-weight="700" font-family="Arial, Helvetica, sans-serif">Fuse matrix chains</text>
+  <text x="452" y="335" text-anchor="middle" fill="#B5C9DD" font-size="20" font-weight="500" font-family="Arial, Helvetica, sans-serif">Tile or pack products</text>
+  <text x="452" y="363" text-anchor="middle" fill="#B5C9DD" font-size="20" font-weight="500" font-family="Arial, Helvetica, sans-serif">Map weights to gates</text>
+  <path d="M695 149h116" fill="none" stroke="#2F465F" stroke-width="2" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M699 145.5 L700 145.0 L701 144.5 L702 143.9 L703 143.3 L704 142.6 L705 141.9 L706 141.1 L707 140.2 L708 139.3 L709 138.3 L710 137.3 L711 136.2 L712 135.0 L713 133.7 L714 132.4 L715 131.1 L716 129.7 L717 128.2 L718 126.7 L719 125.2 L720 123.6 L721 122.1 L722 120.5 L723 118.9 L724 117.3 L725 115.8 L726 114.3 L727 112.8 L728 111.4 L729 110.0 L730 108.7 L731 107.5 L732 106.4 L733 105.4 L734 104.5 L735 103.8 L736 103.1 L737 102.6 L738 102.3 L739 102.1 L740 102.0 L741 102.1 L742 102.3 L743 102.6 L744 103.1 L745 103.8 L746 104.5 L747 105.4 L748 106.4 L749 107.5 L750 108.7 L751 110.0 L752 111.4 L753 112.8 L754 114.3 L755 115.8 L756 117.3 L757 118.9 L758 120.5 L759 122.1 L760 123.6 L761 125.2 L762 126.7 L763 128.2 L764 129.7 L765 131.1 L766 132.4 L767 133.7 L768 135.0 L769 136.2 L770 137.3 L771 138.3 L772 139.3 L773 140.2 L774 141.1 L775 141.9 L776 142.6 L777 143.3 L778 143.9 L779 144.5 L780 145.0 L781 145.5 L782 145.9 L783 146.3 L784 146.6 L785 146.9 L786 147.2 L787 147.4 L788 147.7 L789 147.8 L790 148.0 L791 148.2 L792 148.3 L793 148.4 L794 148.5 L795 148.6 L796 148.6 L797 148.7 L798 148.7 L799 148.8 L800 148.8 L801 148.8 L802 148.9 L803 148.9 L804 148.9 L805 148.9 L806 148.9 L807 149.0" fill="none" stroke="#63E5CC" stroke-width="3.5" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M699 149.0 L700 149.0 L701 149.0 L702 149.0 L703 149.0 L704 149.0 L705 149.0 L706 149.0 L707 149.0 L708 149.0 L709 149.0 L710 149.0 L711 149.0 L712 149.0 L713 149.0 L714 149.0 L715 149.0 L716 149.0 L717 149.0 L718 149.0 L719 149.0 L720 149.0 L721 149.0 L722 149.0 L723 149.0 L724 148.9 L725 148.9 L726 148.9 L727 148.9 L728 148.8 L729 148.8 L730 148.7 L731 148.6 L732 148.5 L733 148.3 L734 148.2 L735 147.9 L736 147.7 L737 147.3 L738 146.9 L739 146.5 L740 145.9 L741 145.3 L742 144.5 L743 143.6 L744 142.6 L745 141.5 L746 140.2 L747 138.8 L748 137.3 L749 135.6 L750 133.7 L751 131.8 L752 129.7 L753 127.5 L754 125.2 L755 122.9 L756 120.5 L757 118.1 L758 115.8 L759 113.5 L760 111.4 L761 109.4 L762 107.5 L763 105.9 L764 104.5 L765 103.4 L766 102.6 L767 102.2 L768 102.0 L769 102.2 L770 102.6 L771 103.4 L772 104.5 L773 105.9 L774 107.5 L775 109.4 L776 111.4 L777 113.5 L778 115.8 L779 118.1 L780 120.5 L781 122.9 L782 125.2 L783 127.5 L784 129.7 L785 131.8 L786 133.7 L787 135.6 L788 137.3 L789 138.8 L790 140.2 L791 141.5 L792 142.6 L793 143.6 L794 144.5 L795 145.3 L796 145.9 L797 146.5 L798 146.9 L799 147.3 L800 147.7 L801 147.9 L802 148.2 L803 148.3 L804 148.5 L805 148.6 L806 148.7 L807 148.8" fill="none" stroke="#75C9FF" stroke-width="3.5" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="753" y="189" text-anchor="middle" fill="#F2F8FE" font-size="24" font-weight="700" font-family="Arial, Helvetica, sans-serif">Simulator</text>
+  <text x="753" y="216" text-anchor="middle" fill="#B5C9DD" font-size="20" font-weight="500" font-family="Arial, Helvetica, sans-serif">Ideal or finite shots</text>
+  <path d="M700 260h18C744 260 762 302 788 302H806" fill="none" stroke="#C0ABFF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700" cy="260" r="3.5" fill="#C0ABFF" stroke="none" stroke-width="2"/>
+  <circle cx="806" cy="302" r="3.5" fill="#C0ABFF" stroke="none" stroke-width="2"/>
+  <path d="M700 274h18C744 274 762 288 788 288H806" fill="none" stroke="#75C9FF" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700" cy="274" r="3.5" fill="#75C9FF" stroke="none" stroke-width="2"/>
+  <circle cx="806" cy="288" r="3.5" fill="#75C9FF" stroke="none" stroke-width="2"/>
+  <path d="M700 288h18C744 288 762 274 788 274H806" fill="none" stroke="#63E5CC" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700" cy="288" r="3.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <circle cx="806" cy="274" r="3.5" fill="#63E5CC" stroke="none" stroke-width="2"/>
+  <path d="M700 302h18C744 302 762 260 788 260H806" fill="none" stroke="#FFA770" stroke-width="3" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700" cy="302" r="3.5" fill="#FFA770" stroke="none" stroke-width="2"/>
+  <circle cx="806" cy="260" r="3.5" fill="#FFA770" stroke="none" stroke-width="2"/>
+  <text x="753" y="342" text-anchor="middle" fill="#F2F8FE" font-size="24" font-weight="700" font-family="Arial, Helvetica, sans-serif">MQC3</text>
+  <text x="753" y="370" text-anchor="middle" fill="#B5C9DD" font-size="20" font-weight="500" font-family="Arial, Helvetica, sans-serif">Optical hardware</text>
+  <rect x="976" y="159" width="16" height="16" rx="2" fill="#175064" stroke="none" stroke-width="1"/>
+  <rect x="976" y="178" width="16" height="16" rx="2" fill="#248483" stroke="none" stroke-width="1"/>
+  <rect x="976" y="197" width="16" height="16" rx="2" fill="#4DCDB0" stroke="none" stroke-width="1"/>
+  <rect x="976" y="216" width="16" height="16" rx="2" fill="#175064" stroke="none" stroke-width="1"/>
+  <rect x="976" y="235" width="16" height="16" rx="2" fill="#16344A" stroke="none" stroke-width="1"/>
+  <rect x="995" y="159" width="16" height="16" rx="2" fill="#16344A" stroke="none" stroke-width="1"/>
+  <rect x="995" y="178" width="16" height="16" rx="2" fill="#175064" stroke="none" stroke-width="1"/>
+  <rect x="995" y="197" width="16" height="16" rx="2" fill="#248483" stroke="none" stroke-width="1"/>
+  <rect x="995" y="216" width="16" height="16" rx="2" fill="#BEFFED" stroke="none" stroke-width="1"/>
+  <rect x="995" y="235" width="16" height="16" rx="2" fill="#16344A" stroke="none" stroke-width="1"/>
+  <rect x="1014" y="159" width="16" height="16" rx="2" fill="#248483" stroke="none" stroke-width="1"/>
+  <rect x="1014" y="178" width="16" height="16" rx="2" fill="#BEFFED" stroke="none" stroke-width="1"/>
+  <rect x="1014" y="197" width="16" height="16" rx="2" fill="#248483" stroke="none" stroke-width="1"/>
+  <rect x="1014" y="216" width="16" height="16" rx="2" fill="#175064" stroke="none" stroke-width="1"/>
+  <rect x="1014" y="235" width="16" height="16" rx="2" fill="#248483" stroke="none" stroke-width="1"/>
+  <rect x="1033" y="159" width="16" height="16" rx="2" fill="#16344A" stroke="none" stroke-width="1"/>
+  <rect x="1033" y="178" width="16" height="16" rx="2" fill="#248483" stroke="none" stroke-width="1"/>
+  <rect x="1033" y="197" width="16" height="16" rx="2" fill="#16344A" stroke="none" stroke-width="1"/>
+  <rect x="1033" y="216" width="16" height="16" rx="2" fill="#4DCDB0" stroke="none" stroke-width="1"/>
+  <rect x="1033" y="235" width="16" height="16" rx="2" fill="#175064" stroke="none" stroke-width="1"/>
+  <rect x="1052" y="159" width="16" height="16" rx="2" fill="#4DCDB0" stroke="none" stroke-width="1"/>
+  <rect x="1052" y="178" width="16" height="16" rx="2" fill="#175064" stroke="none" stroke-width="1"/>
+  <rect x="1052" y="197" width="16" height="16" rx="2" fill="#248483" stroke="none" stroke-width="1"/>
+  <rect x="1052" y="216" width="16" height="16" rx="2" fill="#16344A" stroke="none" stroke-width="1"/>
+  <rect x="1052" y="235" width="16" height="16" rx="2" fill="#BEFFED" stroke="none" stroke-width="1"/>
+  <text x="1022" y="122" text-anchor="middle" fill="#F2F8FE" font-size="24" font-weight="700" font-family="Arial, Helvetica, sans-serif">CPU</text>
+  <text x="1022" y="304" text-anchor="middle" fill="#F2F8FE" font-size="23" font-weight="700" font-family="Arial, Helvetica, sans-serif">Result</text>
+  <text x="1022" y="335" text-anchor="middle" fill="#B5C9DD" font-size="19" font-weight="500" font-family="Arial, Helvetica, sans-serif">Restore scales</text>
+  <text x="1022" y="363" text-anchor="middle" fill="#B5C9DD" font-size="19" font-weight="500" font-family="Arial, Helvetica, sans-serif">and shape</text>
+</svg>
