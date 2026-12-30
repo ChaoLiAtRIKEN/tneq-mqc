@@ -1,12 +1,16 @@
 # TNEQ-MQC
 
-Compile NumPy tensor contractions into continuous-variable optical circuits and reconstruct results from homodyne correlations. Run an ideal simulation, estimate finite-shot error or use the optional [TNEQ](docs/tneq.md) strategy for PyTorch inference.
+**Run tensor contractions on an optical quantum processor.** TNEQ-MQC compiles NumPy operations and [TNEQ](docs/tneq.md) networks into continuous-variable optical circuits. You can simulate the circuit locally or decode measurements from MQC3 hardware.
 
-[中文使用指南](docs/zh.md) · [Examples](#examples) · [MPS Born machines](docs/born.md) · [Benchmarks](docs/benchmark.md) · [Hardware](docs/hardware.md) · [QPU results](docs/qpu.md) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Hardware experiments](#hardware-experiments) · [Examples](#examples) · [Born machines](docs/born.md) · [中文指南](docs/zh.md) · [CI](https://github.com/ChaoLiAtRIKEN/tneq-mqc/actions/workflows/ci.yml)
 
-## Install
+![One MNIST 5, its CPU reconstruction and the mean of three QPU reconstructions. Structural similarity to the target is 0.971 for the CPU and 0.958 for the QPU. The final panel shows the absolute difference between the two reconstructions.](docs/figures/mnist-reconstruction.png)
 
-Use Python 3.10 or later. From a checkout or an extracted source archive, run these commands on macOS or Linux.
+**Can two tensors store a handwritten digit?** We fitted two tensors to one MNIST image on a CPU, then contracted them on a 73-mode optical circuit. Averaging three hardware runs gave a structural similarity (SSIM) of **0.958** to the original. The orange panel isolates the difference between the QPU and CPU outputs for the same weights. [See how we measured it](docs/experiments.md#image-reconstruction).
+
+## Quick start
+
+Use Python 3.10 or later. From the repository root on macOS or Linux, run these commands to try the first example offline.
 
 ```bash
 python -m venv .venv
@@ -15,13 +19,9 @@ python -m pip install -r requirements.txt .
 python examples/01_matrix_multiplication.py
 ```
 
-[requirements.txt](requirements.txt) installs [MQC3 1.0.0](https://github.com/HidehiroYonezawa/mqc3/tree/11ae79c60f123107fa2230dc1bf75ff474bd881e) from a pinned source archive. If you already have that SDK installed, use `python -m pip install .`. The distribution is `tneq-mqc` and the Python import is `tneq_mqc`.
+[requirements.txt](requirements.txt) installs [MQC3 1.0.0](https://github.com/HidehiroYonezawa/mqc3/tree/11ae79c60f123107fa2230dc1bf75ff474bd881e) from a pinned revision. If you already have this SDK, use `python -m pip install .`. All nine numbered examples run without a hardware account, API token, PyTorch or a separate TNEQ checkout.
 
-After installation the nine numbered examples run offline. They require no hardware account, API token, PyTorch or TNEQ checkout. The hardware example only prepares graphs.
-
-## Quick start
-
-Compare a two-matrix contraction with NumPy, then switch to a seeded 8,192-shot simulation.
+Compare the ideal optical result with NumPy, then switch to 8,192 simulated shots.
 
 ```python
 import numpy as np
@@ -47,6 +47,26 @@ The ideal result uses seven modes and matches the following product to floating-
 ```
 
 For higher-rank contractions use [`engine.einsum`](examples/02_tensor_contraction.py). For a matrix product state, [evaluate a probability](examples/04_born_probability.py) or [sample a bit string](examples/07_discrete_sampling.py) with `MPSBorn`.
+
+## Hardware experiments
+
+### How much fits in one optical circuit?
+
+We placed an eight-dimensional row vector, **11 orthogonal 8 × 8 matrices** and a column vector in one circuit. The optical graph evaluates all 12 products before readout. The host estimates one scalar from correlations between the two endpoints.
+
+![Logical coupling map for the chain. Two endpoint modes flank twelve groups of eight modes. The NumPy result is −1.154807 and the mean of four hardware runs is −1.155179.](docs/figures/matrix-chain.png)
+
+Each dot represents a logical mode. The links show the signs and magnitudes of the input coefficients. Reproduce the [ideal result offline](docs/experiments.md#one-circuit-for-a-matrix-chain) with `OpticalEngine(fusion_depth=12, max_circuits=1)`.
+
+### How does error change with more shots?
+
+We repeated each fixed input four times at 8,192 shots per run. Each point measures the error of the **average output so far** against NumPy.
+
+![Relative error at four cumulative shot counts. The 33 by 33 matrix product improves from 13.16% to 7.62%. Errors for the inner product and the chain rise at the third point, then fall to 1.24% and 0.032% respectively.](docs/figures/shot-budget.png)
+
+The 33 × 33 product improved steadily. The scalar estimates fluctuated. For the chain, individual errors ranged from **0.52% to 17.81%**. The unusually small final error came from cancellation across runs. [See the measurements and scoring rules](docs/experiments.md#shot-budget).
+
+These examples measure accuracy on specific inputs. The [separate validation campaign](docs/qpu.md) covers 20 scored outputs, calibration, controls and host processing time. These measurements do not establish an end-to-end speedup.
 
 ## Optional TNEQ integration
 
@@ -110,20 +130,28 @@ NumPy / MPS prefixes ──────┴→ einsum planner → tiles and fused
                  axis restoration → NumPy array or TNTensor
 ```
 
-For a real product $A_{m×k} B_{k×n}$ the compiler allocates $m+k+n$ vacuum modes. Each vacuum quadrature has variance $1/2$ in MQC3 units. The first bank of controlled-Z gates adds $A^T X_0$ to the middle momentum. A rotation by $-π/2$ turns it into the middle position. The next bank then gives
+For a real product $A_{m×k} B_{k×n}$ the compiler allocates $m+k+n$ vacuum modes. Each vacuum quadrature has variance $1/2$ in MQC3 units. The first bank of controlled-Z gates adds $A^T X_0$ to the middle momentum. A rotation by $-\pi/2$ turns it into the middle position. The next bank then gives
 
-$$
-X_1=P_{1,0}+A^T X_0,\qquad P_2=P_{2,0}+B^T X_1,\qquad
-2\operatorname{Cov}(X_0,P_2)=AB.
-$$
+```math
+X_1=P_{1,0}+A^T X_0,\qquad P_2=P_{2,0}+B^T X_1.
+```
+
+The cross-covariance of the endpoints recovers the product.
+
+```math
+2\mathrm{Cov}(X_0,P_2)=AB.
+```
 
 This identity uses independent initial modes. A balanced beam splitter mixes the first output with an interior quadrature. The decoder recombines the two homodyne channels before applying the covariance identity. The compiler rescales each bank by a power of two and records the sum of exponents for reconstruction. Additional CZ banks and rotations implement longer chains in the same circuit. The simulator propagates the actual MQC3 gates as a real linear quadrature map $H$. It returns $HH^T/2$ analytically or estimates covariance from independent vacuum draws using divisor $S-1$.
 
 For complex matrices, the first bank carries $[\Re A,\Im A]$. Each following bank carries the real block matrix
 
-$$
-\begin{pmatrix}\Re B&\Im B\\-\Im B&\Re B\end{pmatrix}.
-$$
+```math
+\begin{pmatrix}
+  \Re B & \Im B \\
+  -\Im B & \Re B
+\end{pmatrix}.
+```
 
 Reading the two output halves gives the real and imaginary parts. A complex product therefore needs $m+2k+2n$ modes. Supply conjugation explicitly in the array API. The TNEQ adapter follows Hermitian views in the graph.
 
