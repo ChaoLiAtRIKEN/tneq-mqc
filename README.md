@@ -1,134 +1,201 @@
 # TNEQ-MQC
 
-**Run tensor contractions on an optical quantum processor.** TNEQ-MQC compiles NumPy operations and [TNEQ](docs/tneq.md) networks into continuous-variable optical circuits. You can simulate the circuit locally or decode measurements from MQC3 hardware.
+**Run tensor contractions with light.** Turn a NumPy-style `einsum` or a [TNEQ model](#use-a-tneq-model) into optical circuits. Run multiple products in parallel or link them in a chain. Try the simulator on your laptop, then take the same calculation to MQC3 hardware.
 
-[Quick start](#quick-start) · [Hardware experiments](#hardware-experiments) · [Examples](#examples) · [Born machines](docs/born.md) · [中文指南](docs/zh.md) · [CI](https://github.com/ChaoLiAtRIKEN/tneq-mqc/actions/workflows/ci.yml)
+[Quick start](#quick-start) · [Hardware experiments](#hardware-experiments) · [Examples](#examples) · [TNEQ](#use-a-tneq-model) · [Hardware setup](docs/hardware.md) · [中文指南](docs/zh.md)
 
 ![One MNIST 5, its CPU reconstruction and the mean of three QPU reconstructions. Structural similarity to the target is 0.971 for the CPU and 0.958 for the QPU. The final panel shows the absolute difference between the two reconstructions.](docs/figures/mnist-reconstruction.png)
 
-**Can two tensors store a handwritten digit?** We fitted two tensors to one MNIST image on a CPU, then contracted them on a 73-mode optical circuit. Averaging three hardware runs gave a structural similarity (SSIM) of **0.958** to the original. The orange panel isolates the difference between the QPU and CPU outputs for the same weights. [See how we measured it](docs/experiments.md#image-reconstruction).
+**Can light reconstruct a handwritten 5?** We fitted two tensors to one MNIST image on a CPU, then combined them on a 73-mode MQC3 circuit. Averaging three runs gave a structural similarity of **0.958** to the original. [See how it works](docs/experiments.md#image-reconstruction) or [draw a 5 in your terminal](#draw-a-5-in-your-terminal).
 
 ## Quick start
 
-Use Python 3.10 or later. From the repository root on macOS or Linux, run these commands to try the first example offline.
+**All nine numbered demos run locally without a hardware account or API key.** These commands use Python 3.10+ on macOS or Linux. If you already have the repository, start inside it at the `venv` step.
 
 ```bash
-python -m venv .venv
+git clone https://github.com/ChaoLiAtRIKEN/tneq-mqc.git
+cd tneq-mqc
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt .
 python examples/01_matrix_multiplication.py
 ```
 
-[requirements.txt](requirements.txt) installs [MQC3 1.0.0](https://github.com/HidehiroYonezawa/mqc3/tree/11ae79c60f123107fa2230dc1bf75ff474bd881e) from a pinned revision. If you already have this SDK, use `python -m pip install .`. All nine numbered examples run without a hardware account, API token, PyTorch or a separate TNEQ checkout.
+Look for `Modes used 7` between the ideal and sampled results. Installation downloads [MQC3 1.0.0](requirements.txt) from GitHub. If you already have that SDK, use `python -m pip install .`.
 
-Compare the ideal optical result with NumPy, then switch to 8,192 simulated shots.
+### Your first optical contraction
+
+Paste this into Python to simulate the same 33 × 33 product we tested on MQC3. The assertion checks every entry against NumPy.
 
 ```python
 import numpy as np
-from tneq_mqc import FiniteShotSimulator, OpticalEngine
+from tneq_mqc import OpticalEngine
 
-a = np.array([[1.0, -2.0], [0.25, 0.75]])
-b = np.array([[1.0, 0.0, 3.0], [0.5, -1.0, 2.0]])
-engine = OpticalEngine()
-result = engine.matmul(a, b)
-np.testing.assert_allclose(result, a @ b, atol=1e-12)
-print(result)
-print(engine.stats.peak_modes)
+n = 33
+a, b = np.random.default_rng(20261231).uniform(-1, 1, (2, n, n))
+engine = OpticalEngine(max_circuits=1)
+c = engine.einsum("ik,kj->ij", a, b)
 
-sampled = OpticalEngine(FiniteShotSimulator(8192, seed=10))
-print(sampled.matmul(a, b))
+np.testing.assert_allclose(c, a @ b, atol=1e-12, rtol=1e-12)
+stats = engine.stats
+print(f"Outputs {c.size:,}   Circuits {stats.circuits}   Peak modes {stats.peak_modes}")
 ```
-
-The ideal result uses seven modes and matches the following product to floating-point precision.
 
 ```text
-[[ 0.     2.    -1.   ]
- [ 0.625 -0.75   2.25 ]]
+Outputs 1,089   Circuits 1   Peak modes 99
 ```
 
-For higher-rank contractions use [`engine.einsum`](examples/02_tensor_contraction.py). For a matrix product state, [evaluate a probability](examples/04_born_probability.py) or [sample a bit string](examples/07_discrete_sampling.py) with `MPSBorn`.
+**Try the limit.** Set `n = 34` and run the block again. The one-circuit check stops the calculation because it would need 102 modes. Replace `OpticalEngine(max_circuits=1)` with `OpticalEngine()` and the same code uses four circuits, each within the 100-mode limit.
+
+<details>
+<summary><strong>Experiment with sampling noise</strong></summary>
+
+A shot is one joint measurement of the circuit. Reuse `a`, `b` and `c` from above and experiment with the shot count.
+
+```python
+from tneq_mqc import FiniteShotSimulator, OpticalEngine
+
+sampled = OpticalEngine(FiniteShotSimulator(8192, seed=10))
+estimate = sampled.matmul(a, b)
+error = np.linalg.norm(estimate - c) / np.linalg.norm(c)
+print(f"Simulated relative error {error:.2%}")
+```
+
+With the original 33 × 33 inputs and seed 10, expect about **6.50%** simulated relative error. Real measurements also depend on device noise and calibration.
+
+</details>
+
+### Draw a 5 in your terminal
+
+Try a toy version of the opening experiment. One matrix stores three strokes. The other picks a stroke for each row. The patterns are hand-coded, so you can run it without MNIST or trained weights.
+
+<details>
+<summary><strong>Show the code and the resulting digit</strong></summary>
+
+```python
+import numpy as np
+from tneq_mqc import OpticalEngine
+
+rows = np.eye(3)[[0, 1, 1, 0, 2, 2, 0]]
+strokes = np.array([[1, 1, 1, 1, 1],
+                    [1, 0, 0, 0, 0],
+                    [0, 0, 0, 0, 1]], dtype=float)
+
+pixels = OpticalEngine().matmul(rows, strokes)
+for row in pixels:
+    print("".join("██" if value > 0.5 else "  " for value in row))
+```
+
+```text
+██████████
+██
+██
+██████████
+        ██
+        ██
+██████████
+```
+
+Swap `1` and `2` in the row selection to draw a 2.
+
+</details>
 
 ## Hardware experiments
 
-### How much fits in one optical circuit?
+### What fits in one optical circuit?
 
-We placed an eight-dimensional row vector, **11 orthogonal 8 × 8 matrices** and a column vector in one circuit. The optical graph evaluates all 12 products before readout. The host estimates one scalar from correlations between the two endpoints.
+- **Multiply two 33 × 33 matrices.** This is the largest pair of real square matrices that fits in the current layout. One run produced 1,089 entries with **13.16% relative error** against NumPy at 8,192 shots.
+- **Run four products in parallel.** MQC3 multiplied four different 3 × 3 matrices by the same matrix in a single set of 8,192 shots. The batch had **3.60% relative error**. [Preview batch packing offline](examples/09_hardware.py).
+- **Chain 12 products together.** Two vectors and eleven 8 × 8 matrices fit in 98 modes. The CPU decodes a single number at the end, with no need to send intermediate products back to the device.
 
 ![Logical coupling map for the chain. Two endpoint modes flank twelve groups of eight modes. The NumPy result is −1.154807 and the mean of four hardware runs is −1.155179.](docs/figures/matrix-chain.png)
 
-Each dot represents a logical mode. The links show the signs and magnitudes of the input coefficients. Reproduce the [ideal result offline](docs/experiments.md#one-circuit-for-a-matrix-chain) with `OpticalEngine(fusion_depth=12, max_circuits=1)`.
+[Run the chain in the simulator](docs/experiments.md#one-circuit-for-a-matrix-chain) with `OpticalEngine(fusion_depth=12, max_circuits=1)`. The default fusion depth is eight.
 
-### How does error change with more shots?
+### Do more shots help?
 
-We repeated each fixed input four times at 8,192 shots per run. Each point measures the error of the **average output so far** against NumPy.
+For the 33 × 33 inputs in the quick start, relative error fell from **13.16% to 7.62%** when we averaged four hardware runs of 8,192 shots each.
 
 ![Relative error at four cumulative shot counts. The 33 by 33 matrix product improves from 13.16% to 7.62%. Errors for the inner product and the chain rise at the third point, then fall to 1.24% and 0.032% respectively.](docs/figures/shot-budget.png)
 
-The 33 × 33 product improved steadily. The scalar estimates fluctuated. For the chain, individual errors ranged from **0.52% to 17.81%**. The unusually small final error came from cancellation across runs. [See the measurements and scoring rules](docs/experiments.md#shot-budget).
+Each curve tracks one input. For the matrix chain, errors ranged from 0.52% to 17.81% and nearly cancelled in the average. [See the individual runs](docs/experiments.md#shot-budget). We measured accuracy here. End-to-end speedup remains unproven.
 
-These examples measure accuracy on specific inputs. The [separate validation campaign](docs/qpu.md) covers 20 scored outputs, calibration, controls and host processing time. These measurements do not establish an end-to-end speedup.
+<details>
+<summary><strong>Check recorded hardware results offline</strong></summary>
 
-## Optional TNEQ integration
+```bash
+python benchmarks/qpu_verify.py
+```
 
-Follow the [TNEQ setup instructions](docs/tneq.md) to install the PyTorch dependencies and put the pinned TNEQ checkout on `PYTHONPATH`. The `tneq` extra installs the dependencies. TNEQ itself is distributed separately at that revision.
+The script checks 23 circuit layouts and scores 20 saved outputs against NumPy. The median relative error was **3.78%**. The [hardware validation report (Chinese)](docs/qpu.md) includes the four-product batch. Its 33 × 33 test used a different input from the chart, with **12.08%** error for one run and **7.47%** for the mean of three.
 
-Importing `tneq_mqc` registers `mqc` with TNEQ when the checkout is importable.
+[Reproduction notes](benchmarks/README.md) explain which results you can verify from the saved data.
+
+</details>
+
+## Examples
+
+Try `python examples/07_discrete_sampling.py` to generate your first bit strings, or pick another [example](examples/).
+
+- [Multiply matrices](examples/01_matrix_multiplication.py) or [contract real and complex tensors](examples/02_tensor_contraction.py) with `einsum`.
+- [Compute amplitudes](examples/03_mps_forward.py), [evaluate probabilities](examples/04_born_probability.py) or [condition on observations](examples/05_marginal_conditional.py) with a Born machine.
+- Generate [continuous samples](examples/06_continuous_sampling.py) or [correlated bit strings](examples/07_discrete_sampling.py) from a matrix product state.
+- [Compare simulators](examples/08_benchmark.py) or [preview a hardware job](examples/09_hardware.py).
+
+<details>
+<summary><strong>Train a small Born machine and sample it locally</strong></summary>
+
+The [training example](examples/train_mps.py) fits synthetic data on the CPU and writes a NumPy checkpoint. The next two commands load those weights.
+
+```bash
+python examples/train_mps.py trained.npz
+python examples/04_born_probability.py trained.npz
+python examples/07_discrete_sampling.py trained.npz
+```
+
+[Explore Born machine sampling](docs/born.md)
+
+</details>
+
+## Use a TNEQ model
+
+[TNEQ](https://github.com/minogame/tneq-qc) lets you build and train tensor networks from circuit layouts. Keep your model and switch to `strategy="mqc"` for optical inference with PyTorch. The standalone NumPy examples work without TNEQ.
+
+[Install the optional TNEQ dependencies and pinned checkout](docs/tneq.md), then run this three-site example.
 
 ```python
 import tneq_mqc
 from tneq_qc import BackendFactory, EngineCommon, QCTN, QCTNHelper
 
 backend = BackendFactory.create_backend("pytorch", device="cpu", dtype="float64")
-qctn = QCTN(QCTNHelper.mps(3, bond_dim=2), backend=backend).auto_init()
+model = QCTN(QCTNHelper.mps(3, bond_dim=2), backend=backend).auto_init()
 engine = EngineCommon(backend="pytorch", strategy="mqc")
-result = engine.contract(qctn)
+result = engine.contract(model)
 print(result.tensor * result.scale)
-print(tneq_mqc.current_engine().stats)
 ```
 
-For native TNEQ, `with tneq_mqc.use_engine(sampled):` selects that executor for calls in the current context, even when TNEQ has cached a compiled strategy. Use `torch.no_grad()` for weights that require gradients.
+This runs locally by default. The `mqc` strategy supports inference only. Use `torch.no_grad()` for trainable weights. [Load a checkpoint](examples/tneq_inference.py).
 
-## Calibrated QPU graphs in 0.3.0
+## Connect to MQC3
 
-```python
-import numpy as np
-from tneq_mqc import HardwareExecutor, PathCalibration, compile_calibrated
+Already have device access? [Prepare a calibrated graph](docs/hardware.md#prepare-a-calibrated-graph-offline) and inspect it offline first. Live execution requires an explicitly enabled `HardwareExecutor` and a trusted transport supplied by your deployment. [Follow the hardware guide](docs/hardware.md).
 
-profile = PathCalibration(copies=2)
-a = np.array([[1., -0.5], [0.5, 1.]])
-b = np.array([[0.75, -0.25], [0.25, 1.]])
-plan = compile_calibrated([a, b], profile)
-device = HardwareExecutor(shots=8192, calibration=profile)
-wire = device.prepare_graph(plan.graph)
-print(plan.modes, plan.graph.n_steps, plan.topology_sha256)
-```
+## Under the hood
 
-This prepares a graph offline. For a provisioned deployment, pass an explicitly enabled executor with the same calibration and a trusted graph transport to `OpticalEngine`. A missing profile selects the legacy circuit interface. See the [hardware guide](docs/hardware.md) for the transport contract and program checks.
+TNEQ-MQC plans the contraction and maps matrix products to optical gates. A simulator or the MQC3 device runs the circuit. Your CPU recovers the output from correlations between the measured signals.
 
-The compiler places the actual gates, counts each reference path and adjusts first-bank CZ strengths. The graph keeps zero coefficients in place. Multiple independent products or copies can share a graph. The decoder normalizes the centered endpoint correlations by measured reference powers. The host never multiplies the two operand matrices in this path. It still reduces the measurement records over shots, which can cost more than small classical products.
+<details>
+<summary><strong>Check mode limits, circuit counts and fallback behavior</strong></summary>
 
-### Recheck the recorded measurements
+- A real `(m, k) @ (k, n)` product needs `m + k + n` modes per copy. A complex product needs `m + 2k + 2n`. Larger products split into tiles. Each circuit uses its own shot budget.
+- Inspect `engine.stats.circuits`, `peak_modes`, `total_shots` and `classical_fallbacks`. A permutation or a unary reduction can use zero circuits.
+- `max_circuits` limits each `matmul` call. The engine raises an error if the call exceeds that budget unless you opt into NumPy fallback with `allow_fallback=True`. A full tensor network can make several calls.
+- The compiler accepts `float32`, `float64`, `complex64` and `complex128`. Use explicit conjugation with NumPy inputs. The [TNEQ adapter](docs/tneq.md) handles Hermitian views.
 
-```bash
-python benchmarks/qpu_verify.py
-```
+</details>
 
-In one [hardware campaign](docs/qpu.md), 23 validation graphs at 8,192 shots per graph produced 20 scored outputs. Their median relative error was **3.78%** (range 0.31% to 12.08%). These figures describe the tested inputs and calibration. The script rebuilds graph digests and scores the saved estimates against NumPy. It runs offline and cannot authenticate the original measurements. The [benchmark notes](benchmarks/README.md) describe the aggregate data and a separate noiseless sweep.
-
-## How the vacuum simulator works
-
-```text
-TNEQ graph → mqc strategy ─┐
-NumPy / MPS prefixes ──────┴→ einsum planner → tiles and fused matrix chains
-                                      ↓
-                          MQC3 native circuit compiler
-                                      ↓
-                Gaussian simulation | finite shots | device adapter
-                                      ↓
-                    homodyne covariance → optical decoder
-                                      ↓
-                 axis restoration → NumPy array or TNTensor
-```
+<details>
+<summary><strong>How the vacuum simulator works</strong></summary>
 
 For a real product $A_{m×k} B_{k×n}$ the compiler allocates $m+k+n$ vacuum modes. Each vacuum quadrature has variance $1/2$ in MQC3 units. The first bank of controlled-Z gates adds $A^T X_0$ to the middle momentum. A rotation by $-\pi/2$ turns it into the middle position. The next bank then gives
 
@@ -153,78 +220,12 @@ For complex matrices, the first bank carries $[\Re A,\Im A]$. Each following ban
 \end{pmatrix}.
 ```
 
-Reading the two output halves gives the real and imaginary parts. A complex product therefore needs $m+2k+2n$ modes. Supply conjugation explicitly in the array API. The TNEQ adapter follows Hermitian views in the graph.
+Reading the two output halves gives the real and imaginary parts. A complex product therefore needs $m+2k+2n$ modes.
 
-## Scope and limits
+</details>
 
-| Feature | Behavior |
-|---|---|
-| Contractions | float32, float64, complex64, complex128. Binary einsum supports free and contracted labels, diagonals, broadcast batches, ellipses and requested output order. General networks use opt_einsum greedy path planning. |
-| Mode budget | Up to 100 logical modes. Split row, inner and column dimensions as needed. Sum inner partial products on the host. Each tile consumes an independent shot budget. |
-| Fusion | `chain` and simple consecutive rank-two einsum products fuse up to `fusion_depth` products per circuit, default 8, subject to capacity. |
-| Classical work | Graph analysis, permutations, unary reductions, QR preparation, local Born measurements and sampling run on the host. `stats.coverage` counts matrix products routed through optical execution. |
-| Fallback | `OpticalEngine(max_circuits=32, allow_fallback=True)` uses NumPy for a matmul whose batch and tiles exceed the specified per-call budget. Without opt-in, exceeding a configured budget raises. Executor errors propagate. |
-| TNEQ | PyTorch inference for `contract`, `calculate_probability`, `full_probability`, `marginal_probability`, `sample` and `sample_discrete`. Native checkpoints use `load_cores`. See [reusing measurement graphs](docs/tneq.md#choosing-a-sampling-path). |
-| Fast MPS | `as_mps(model)` or `MPSBorn(cores)` makes a snapshot. One optical contraction of the prefix batch supplies all points of the local Hermite grid. Rebuild the snapshot after changing weights. |
-| Gradients | Training through `mqc` is disabled. A small classical training example generates checkpoints. |
-| Hardware | Opt-in calibrated graphs, independent copies, packed batches and verified graph replay. Live execution requires a separate trusted transport. Device accuracy depends on the inputs and calibration. |
+## Project links
 
-## Examples
+[Contributing](CONTRIBUTING.md) · [CI](https://github.com/ChaoLiAtRIKEN/tneq-mqc/actions/workflows/ci.yml) · [Benchmarks](docs/benchmark.md) · [Extension interfaces](docs/v3.md) · [Security](SECURITY.md) · [Release checklist](docs/releasing.md) · [Citation](CITATION.cff)
 
-Run each file with `python examples/<filename>` after installation.
-
-| File | Demonstration |
-|---|---|
-| [01_matrix_multiplication.py](examples/01_matrix_multiplication.py) | Ideal and sampled products |
-| [02_tensor_contraction.py](examples/02_tensor_contraction.py) | Real and complex batched einsum |
-| [03_mps_forward.py](examples/03_mps_forward.py) | Fused MPS amplitude |
-| [04_born_probability.py](examples/04_born_probability.py) | Discrete probabilities and continuous density |
-| [05_marginal_conditional.py](examples/05_marginal_conditional.py) | Traces and conditional matrices |
-| [06_continuous_sampling.py](examples/06_continuous_sampling.py) | Hermite grid and bounded inverse CDF |
-| [07_discrete_sampling.py](examples/07_discrete_sampling.py) | Autoregressive bit strings |
-| [08_benchmark.py](examples/08_benchmark.py) | NumPy, Gaussian, finite shots and explicit fallback |
-| [09_hardware.py](examples/09_hardware.py) | Pinned graph, copies, batch packing and legacy circuit preview |
-| [train_mps.py](examples/train_mps.py) | Fit synthetic data and write a NumPy checkpoint |
-| [tneq_inference.py](examples/tneq_inference.py) | Native PyTorch graph and optional safetensors checkpoint |
-
-```bash
-python examples/train_mps.py trained.npz
-python examples/04_born_probability.py trained.npz
-python examples/07_discrete_sampling.py trained.npz
-```
-
-## Verification and reproduction
-
-From a Git checkout with the SDK installed, run
-
-```bash
-python -m pip install -e '.[dev]'
-python -m pytest -q
-python -m ruff check .
-python -m build
-python tools/audit_release.py dist
-```
-
-TNEQ tests require the pinned import path. The release audit requires a Git checkout with a local commit. It checks tracked files, reachable history and unpacked distribution contents for common credential patterns and personal paths. Tests also inject random dummy credentials and perturb measured covariance to check that outputs depend on optical readout.
-
-The [six Slurm stages](benchmarks/README.md) include CPU simulation, CUDA references, 20-seed finite-shot comparisons, sampling, a separate MPS stress sweep through 1,024 sites and offline routing. The [report](docs/benchmark.md) includes confidence intervals and raw observations. In 400 small double-precision comparisons the largest relative error was 2.36e-16. For the real binary MPS at 88 prefixes, mean conditional TV error was 0.0376 at 8,192 shots. Serialized float32 gate parameters gave errors up to 5.02e-8 even before hardware noise.
-
-## FAQ
-
-**Can I infer a full density grid in one circuit?** With physical and bond dimensions two, 88 real prefixes take 94 modes. Complex prefixes take 100. Grid evaluation reuses the reduced density matrices on the host. Larger batches tile. At low shot counts smaller batches can improve accuracy.
-
-**Why can native samples fall outside the grid?** TNEQ 716ddf5 can extrapolate in its inverse CDF. The standalone sampler integrates piecewise-linear densities and stays within bounds. Use `legacy=True` for a comparison of interpolation rules. See [sampling details](docs/born.md).
-
-**Why did my contraction use zero circuits?** An open graph with a single tensor may only need a permutation. Check `stats.optical_products`, `stats.classical_fallbacks` and `stats.circuits`. Empty products and unary operations require no optical measurement.
-
-**Can I send the serialized job directly?** The MQC3 1.0.0 standard client puts credentials into its submission message. The package requires a separate [trusted transport](docs/hardware.md) and explicit enablement. An offline routing success gives no guarantee of device acceptance.
-
-**Is simulation faster than a classical contraction?** The simulator constructs and propagates gates on the CPU. It is meant for numerical validation and resource measurements. The timings here establish no hardware speedup.
-
-## Contributing and citation
-
-See the [contribution guide](CONTRIBUTING.md), [extension interfaces](docs/v3.md), [security policy](SECURITY.md) and [release checklist](docs/releasing.md). For research use, cite [TNEQ-MQC](CITATION.cff) and record the version, dependency revisions, shot count and calibration settings.
-
-## License
-
-[MIT](LICENSE) for this package. TNEQ and MQC3 retain their own licenses.
+TNEQ-MQC is available under the [MIT license](LICENSE). TNEQ and MQC3 keep their own licenses.
