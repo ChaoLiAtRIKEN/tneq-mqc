@@ -1,0 +1,2 @@
+# Install the public MQC3 1.0.0 SDK built from the revision used in validation.
+mqc3 @ https://github.com/HidehiroYonezawa/mqc3/archive/11ae79c60f123107fa2230dc1bf75ff474bd881e.zip

@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "tneq-mqc"
 version = "0.3.0"
 description = "Optical tensor contraction and MPS Born inference with MQC3 and TNEQ"
+keywords = ["tensor networks", "photonic computing", "Born machines"]
 license = "MIT"
 license-files = ["LICENSE"]
 readme = "README.md"
@@ -18,6 +19,8 @@ dev = ["pytest>=8", "build", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["tneq_mqc", "tneq_mqc.*"]
+namespaces = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use TNEQ-MQC in your research, please cite the software and record the version or commit."
+type: software
+title: "TNEQ-MQC: Optical tensor contraction and MPS Born inference"
+authors:
+  - name: "TNEQ-MQC contributors"
+version: "0.3.0"
+license: MIT
+keywords:
+  - tensor networks
+  - photonic computing
+  - Born machines

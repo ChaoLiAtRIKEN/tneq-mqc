@@ -45,3 +45,31 @@ def test_local_paths_are_checked_by_member_name(tmp_path):
         z.writestr("nested/.deps/example.py", "")
     with pytest.raises(SystemExit, match="local dependency"):
         audit.scan("private", audit.members(archive))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "src/MQC3_CLIENT_TOKEN.txt",
+        "data/.env.local",
+        "examples/credentials.json",
+        "run/transport.pem",
+        "raw_shots/samples.csv",
+        "job/request.pb",
+        "checkpoints/model.npz",
+    ],
+)
+def test_reject_private_artifacts_even_without_recognizable_content(name):
+    with pytest.raises(SystemExit, match="private file"):
+        load_audit().entry_prefix(name)
+
+
+def test_audit_refuses_to_scan_a_parent_repository(tmp_path, monkeypatch):
+    audit = load_audit()
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(audit, "__file__", str(project / "tools" / "audit_release.py"))
+    monkeypatch.setattr(audit, "git", lambda *args: str(tmp_path).encode())
+    with pytest.raises(SystemExit, match="standalone Git checkout"):
+        list(audit.tracked())

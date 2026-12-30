@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+  PYTHONNOUSERSITE: "1"
+
+jobs:
+  offline:
+    name: Offline tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install with the public MQC3 SDK
+        run: |
+          python -m pip install -r requirements.txt -e '.[dev]'
+          python -m pip check
+      - name: Test the standalone package
+        run: |
+          python -m ruff check .
+          python -m pytest -q
+          for script in examples/0*.py; do python "$script"; done
+          python benchmarks/qpu_verify.py
+      - name: Build, audit and test the installed wheel
+        if: matrix.python == '3.12'
+        run: |
+          python -m build
+          python tools/audit_release.py dist
+          python -m pip install --force-reinstall --no-deps dist/*.whl
+          python -m pip check
+          python examples/01_matrix_multiplication.py
+          git diff --exit-code
+
+  tneq:
+    name: TNEQ integration (CPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: minogame/tneq-qc
+          ref: 716ddf520a70b265be2a8fccb5d4619c137725b7
+          path: .deps/tneq-qc
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the optional dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.4'
+          python -m pip install -r requirements.txt -e '.[tneq,dev]'
+          python -m pip check
+      - name: Exercise the native strategy
+        run: |
+          export PYTHONPATH="$PWD/.deps/tneq-qc"
+          python examples/tneq_inference.py
+          python -m pytest -q

@@ -4,16 +4,26 @@
 
 ## 安装与首次运行
 
-在项目根目录执行下列命令。请先将环境变量 `MQC3_SDK` 指向 MQC3 1.0.0 的源码目录或 wheel 文件。环境中已有该版本时可以跳过 SDK 安装。
+使用 Python 3.10 或更高版本。下载并解压源码，或克隆仓库后，在项目根目录执行以下命令。示例适用于 macOS 和 Linux。
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install "$MQC3_SDK"
-python -m pip install -e '.[dev]'
+python -m pip install -r requirements.txt .
 python examples/01_matrix_multiplication.py
 python examples/06_continuous_sampling.py
 ```
+
+[依赖文件](../requirements.txt)会从 GitHub 下载固定版本的 MQC3 1.0.0 源码。如果环境中已有该版本的 SDK，安装命令可以简化为 `python -m pip install .`。安装后，编号 01 到 09 的示例均可离线运行，无需令牌、PyTorch 或 TNEQ 源码。
+
+第一个示例使用 7 个光学模式。理想仿真结果应与下面的 NumPy 参考矩阵一致，随后还会输出 8,192 shots 的有限采样结果。
+
+```text
+[[ 0.     2.    -1.   ]
+ [ 0.625 -0.75   2.25 ]]
+```
+
+## 从 TNEQ 调用（可选）
 
 使用 TNEQ 时，需要单独检出固定版本并把源码目录加入 Python 搜索路径。已有检出时跳过克隆步骤。每次开启新终端后重新激活环境并设置 `PYTHONPATH`。
 
@@ -24,8 +34,6 @@ git -C .deps/tneq-qc checkout 716ddf520a70b265be2a8fccb5d4619c137725b7
 export PYTHONPATH="$PWD/.deps/tneq-qc${PYTHONPATH:+:$PYTHONPATH}"
 python examples/tneq_inference.py
 ```
-
-## 从 TNEQ 调用
 
 ```python
 import tneq_mqc
@@ -69,7 +77,7 @@ python examples/04_born_probability.py trained.npz
 python examples/07_discrete_sampling.py trained.npz
 ```
 
-训练脚本仅用经典方法和合成数据。用 `MPSBorn.load("trained.npz")` 读取生成的权重。已有标准 TNEQ 链式 BornMachine 时，可通过 `from tneq_mqc.strategy import as_mps` 和 `as_mps(model)` 建立快照。权重更新后要重新生成快照。V2 禁用光学反向传播。
+训练脚本仅用经典方法和合成数据。用 `MPSBorn.load("trained.npz")` 读取生成的权重。已有标准 TNEQ 链式 BornMachine 时，可通过 `from tneq_mqc.strategy import as_mps` 和 `as_mps(model)` 建立快照。权重更新后要重新生成快照。0.3.0 仅支持光学推断，未启用光学反向传播。
 
 ## 容量、误差与硬件
 
@@ -77,7 +85,7 @@ python examples/07_discrete_sampling.py trained.npz
 - 当物理维数和键维数均为 2 时，88 个实数前缀需要 94 个模式，复数需要 100 个。对于本次示例，8,192 shots 时实数批次的平均条件 TV 误差为 0.0376。单个前缀的误差可能更大。详见[仿真报告](benchmark.md)。
 - 只有显式设置 `max_circuits` 并启用 `allow_fallback=True` 才会在超预算时调用经典矩阵乘法。覆盖率的分母是请求的矩阵乘法数，预处理、局部测量和随机抽样另计。
 - `python examples/09_hardware.py` 仅做离线编译和布局检查。真机接口需要独立的认证传输层。[真机评估](qpu.md)列出各项实测误差和限制。
-- 使用 `python -m pytest -q` 运行测试。[复现说明](../benchmarks/README.md)包含 CPU、GPU 和 Slurm 命令。
+- 按[贡献指南](../CONTRIBUTING.md)安装开发依赖后，使用 `python -m pytest -q` 运行测试。[复现说明](../benchmarks/README.md)包含 CPU、GPU 和 Slurm 命令。
 
 ## 0.3.0 的真机路径
 
@@ -98,4 +106,4 @@ print(plan.modes, plan.graph.n_steps, plan.topology_sha256)
 
 `copies` 指每组乘法的副本上限。多副本与多个独立输入共享模式预算。批量优先时可减小副本数，用 `engine.batch_capacity(m, k, n)` 查询一次能排入多少组相同形状的实数乘法。对复数输入传入 `complex_input=True`。若两个矩阵需要分块，返回 0。单次调用的 `max_circuits` 预算与整个应用的任务总数不同。
 
-运行 `python benchmarks/qpu_verify.py` 可以离线检查公开的合成输入、图摘要和输出误差。报告内给出真机效果、负对照与主机工作量。默认不会读取历史任务或访问硬件。
+运行 `python benchmarks/qpu_verify.py` 可以离线检查公开的合成输入、图摘要和输出误差。原报告的 23 个验收图对应 20 组输出，每图 8,192 shots，相对误差中位数为 3.78%。公开的数据只含汇总结果，无法据此还原原始读数或独立认证设备来源。默认不会读取历史任务或访问硬件。

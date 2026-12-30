@@ -25,20 +25,32 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
-def file_entry(name, data):
-    parts = Path(name).parts
+def entry_prefix(name):
+    """Check the name before reading the file and include it in the pattern scan."""
+    path = Path(name.replace("\\", "/").lower())
+    if path.is_absolute() or ".." in path.parts:
+        raise SystemExit("unexpected path in release")
     if any(
-        part in {".deps", ".git", "__pycache__"} or part.startswith((".venv", ".env"))
-        for part in parts
-    ):
+        part in {".deps", ".git", ".secrets", "secrets", "__pycache__", "raw_shots", "receipts"}
+        or part.startswith((".venv", ".env", "mqc3_client_token", "credentials.", "job_id"))
+        for part in path.parts
+    ) or path.suffix in {".env", ".key", ".pem", ".p12", ".pb", ".pbtxt", ".npy", ".npz"}:
         raise SystemExit("private file or local dependency included in release")
-    return name.encode() + b"\n" + data
+    return name.encode() + b"\n"
 
 
 def tracked():
-    for name in git("ls-files", "-z").split(b"\0"):
-        if name:
-            yield file_entry(name.decode(), Path(name.decode()).read_bytes())
+    root = Path(__file__).resolve().parents[1]
+    git_root = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
+    if Path.cwd().resolve() != root or git_root != root:
+        raise SystemExit("run the audit at the root of the standalone Git checkout")
+    for raw in git("ls-files", "-z").split(b"\0"):
+        if raw:
+            name = raw.decode()
+            path = Path(name)
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                raise SystemExit("unexpected link in tracked files")
+            yield entry_prefix(name) + path.read_bytes()
 
 
 def history():
@@ -53,14 +65,14 @@ def members(path):
     if path.name.endswith(".whl"):
         with zipfile.ZipFile(path) as archive:
             for item in archive.infolist():
-                yield file_entry(item.filename, archive.read(item))
+                yield entry_prefix(item.filename) + archive.read(item)
     elif path.name.endswith(".tar.gz"):
         with tarfile.open(path, "r:gz") as archive:
             for item in archive:
                 if item.issym() or item.islnk():
                     raise ValueError("unexpected link in source archive")
                 if item.isfile():
-                    yield file_entry(item.name, archive.extractfile(item).read())
+                    yield entry_prefix(item.name) + archive.extractfile(item).read()
     else:
         raise ValueError("expected .whl or .tar.gz")
 
@@ -80,9 +92,13 @@ def scan(kind, entries):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("dist", type=Path)
+    parser.add_argument(
+        "--artifacts-only", action="store_true", help="skip Git checks outside a checkout"
+    )
     args = parser.parse_args()
-    scan("working tree", tracked())
-    scan("Git history", history())
+    if not args.artifacts_only:
+        scan("working tree", tracked())
+        scan("Git history", history())
     for pattern in ("*.whl", "*.tar.gz"):
         files = list(args.dist.glob(pattern))
         if not files:

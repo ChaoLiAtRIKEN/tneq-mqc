@@ -1,6 +1,6 @@
 # TNEQ inference
 
-Use [TNEQ commit 716ddf5](https://github.com/minogame/tneq-qc/tree/716ddf520a70b265be2a8fccb5d4619c137725b7) and MQC3 1.0.0. The TNEQ checkout needs to be importable before importing `tneq_mqc`. In a virtual environment with MQC3 installed, run these commands from the project root.
+Use [TNEQ commit 716ddf5](https://github.com/minogame/tneq-qc/tree/716ddf520a70b265be2a8fccb5d4619c137725b7) and MQC3 1.0.0. The TNEQ checkout needs to be importable before importing `tneq_mqc`. Use the virtual environment from the [base installation](../README.md#install). Run the following from the project root. In a new shell, activate the environment and repeat the `export` line.
 
 ```bash
 git clone https://github.com/minogame/tneq-qc.git .deps/tneq-qc

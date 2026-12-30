@@ -1,7 +1,10 @@
-include README.md LICENSE
+include README.md LICENSE requirements.txt CITATION.cff CHANGELOG.md CONTRIBUTING.md SECURITY.md
 recursive-include docs *.md
 recursive-include examples *.py
 recursive-include tests *.py
-recursive-include benchmarks *.py *.sh *.md *.jsonl
+recursive-include benchmarks *.py *.sh *.md
 include benchmarks/qpu_results.jsonl
+include benchmarks/results/core.jsonl benchmarks/results/gpu.jsonl
+include benchmarks/results/prefix.jsonl benchmarks/results/sampling.jsonl
+include benchmarks/results/stress.jsonl benchmarks/results/wire.jsonl
 recursive-include tools *.py

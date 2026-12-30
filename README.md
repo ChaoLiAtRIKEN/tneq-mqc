@@ -1,34 +1,56 @@
-# tneq_mqc
+# TNEQ-MQC
 
-Optical tensor contraction and Born machine inference for [TNEQ](https://github.com/minogame/tneq-qc/tree/716ddf520a70b265be2a8fccb5d4619c137725b7) and MQC3 1.0.0. A matrix product becomes a continuous-variable circuit. The decoder recovers the answer from correlations between measured quadratures. Everything runs offline by default.
+Compile NumPy tensor contractions into continuous-variable optical circuits and reconstruct results from homodyne correlations. Run an ideal simulation, estimate finite-shot error or use the optional [TNEQ](docs/tneq.md) strategy for PyTorch inference.
 
-[中文使用指南](docs/zh.md) · [TNEQ integration](docs/tneq.md) · [MPS inference](docs/born.md) · [Slurm results](docs/benchmark.md) · [Hardware](docs/hardware.md) · [QPU evaluation](docs/qpu.md) · [V3 guide](docs/v3.md)
+[中文使用指南](docs/zh.md) · [Examples](#examples) · [MPS Born machines](docs/born.md) · [Benchmarks](docs/benchmark.md) · [Hardware](docs/hardware.md) · [QPU results](docs/qpu.md) · [Contributing](CONTRIBUTING.md)
 
 ## Install
 
-Use Python 3.10 or later. The verified configuration uses Python 3.12.13 and NumPy 2.2.6. Run the following from the root of this repository. Supply the location of your MQC3 **1.0.0** SDK checkout or wheel through `MQC3_SDK`. Skip the SDK installation line if it is already installed in the environment.
+Use Python 3.10 or later. From a checkout or an extracted source archive, run these commands on macOS or Linux.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install "$MQC3_SDK"
-python -m pip install -e '.[dev]'
+python -m pip install -r requirements.txt .
 python examples/01_matrix_multiplication.py
 ```
 
-For the native TNEQ strategy, install the extra dependencies and check out the pinned source separately. That revision has no standard Python package configuration. Set the import path in each new shell.
+[requirements.txt](requirements.txt) installs [MQC3 1.0.0](https://github.com/HidehiroYonezawa/mqc3/tree/11ae79c60f123107fa2230dc1bf75ff474bd881e) from a pinned source archive. If you already have that SDK installed, use `python -m pip install .`. The distribution is `tneq-mqc` and the Python import is `tneq_mqc`.
 
-```bash
-python -m pip install -e '.[tneq,dev]'
-git clone https://github.com/minogame/tneq-qc.git .deps/tneq-qc
-git -C .deps/tneq-qc checkout 716ddf520a70b265be2a8fccb5d4619c137725b7
-export PYTHONPATH="$PWD/.deps/tneq-qc${PYTHONPATH:+:$PYTHONPATH}"
-python examples/tneq_inference.py
-```
-
-No hardware account is needed. The TNEQ checkout, SDK and PyTorch are external dependencies. The nine numbered examples work without the optional TNEQ checkout.
+After installation the nine numbered examples run offline. They require no hardware account, API token, PyTorch or TNEQ checkout. The hardware example only prepares graphs.
 
 ## Quick start
+
+Compare a two-matrix contraction with NumPy, then switch to a seeded 8,192-shot simulation.
+
+```python
+import numpy as np
+from tneq_mqc import FiniteShotSimulator, OpticalEngine
+
+a = np.array([[1.0, -2.0], [0.25, 0.75]])
+b = np.array([[1.0, 0.0, 3.0], [0.5, -1.0, 2.0]])
+engine = OpticalEngine()
+result = engine.matmul(a, b)
+np.testing.assert_allclose(result, a @ b, atol=1e-12)
+print(result)
+print(engine.stats.peak_modes)
+
+sampled = OpticalEngine(FiniteShotSimulator(8192, seed=10))
+print(sampled.matmul(a, b))
+```
+
+The ideal result uses seven modes and matches the following product to floating-point precision.
+
+```text
+[[ 0.     2.    -1.   ]
+ [ 0.625 -0.75   2.25 ]]
+```
+
+For higher-rank contractions use [`engine.einsum`](examples/02_tensor_contraction.py). For a matrix product state, [evaluate a probability](examples/04_born_probability.py) or [sample a bit string](examples/07_discrete_sampling.py) with `MPSBorn`.
+
+## Optional TNEQ integration
+
+Follow the [TNEQ setup instructions](docs/tneq.md) to install the PyTorch dependencies and put the pinned TNEQ checkout on `PYTHONPATH`. The `tneq` extra installs the dependencies. TNEQ itself is distributed separately at that revision.
 
 Importing `tneq_mqc` registers `mqc` with TNEQ when the checkout is importable.
 
@@ -44,32 +66,13 @@ print(result.tensor * result.scale)
 print(tneq_mqc.current_engine().stats)
 ```
 
-The standalone API accepts NumPy arrays and returns NumPy arrays. Use the same engine to run a finite-shot simulation or set a circuit budget.
-
-```python
-import numpy as np
-from tneq_mqc import FiniteShotSimulator, OpticalEngine, MPSBorn
-from tneq_mqc.born import example_cores
-
-a = np.array([[1 + 2j, 3], [4, 5]])
-optical = OpticalEngine()
-gram = optical.einsum("ij,kj->ik", a, a.conj())
-np.testing.assert_allclose(gram, a @ a.conj().T, atol=1e-12)
-sampled = OpticalEngine(FiniteShotSimulator(8192, seed=7))
-print(sampled.matmul(a, a.conj().T))
-model = MPSBorn(example_cores(), engine=optical)
-print(model.marginal_probability({0: 0, 3: 0}))
-print(model.sample_discrete(88, seed=7)[:3])
-print(model.sample(88, seed=7, grid_size=501)[:3])
-```
-
 For native TNEQ, `with tneq_mqc.use_engine(sampled):` selects that executor for calls in the current context, even when TNEQ has cached a compiled strategy. Use `torch.no_grad()` for weights that require gradients.
 
 ## Calibrated QPU graphs in 0.3.0
 
 ```python
 import numpy as np
-from tneq_mqc import HardwareExecutor, OpticalEngine, PathCalibration, compile_calibrated
+from tneq_mqc import HardwareExecutor, PathCalibration, compile_calibrated
 
 profile = PathCalibration(copies=2)
 a = np.array([[1., -0.5], [0.5, 1.]])
@@ -82,7 +85,15 @@ print(plan.modes, plan.graph.n_steps, plan.topology_sha256)
 
 This prepares a graph offline. For a provisioned deployment, pass an explicitly enabled executor with the same calibration and a trusted graph transport to `OpticalEngine`. A missing profile selects the legacy circuit interface. See the [hardware guide](docs/hardware.md) for the transport contract and program checks.
 
-The compiler places the actual gates, counts each reference path and adjusts first-bank CZ strengths. The graph keeps zero coefficients in place. Multiple independent products or copies can share a graph. The decoder normalizes the centered endpoint correlations by measured reference powers. The host never multiplies the two operand matrices in this path. It still reduces the measurement records over shots, which can cost more than small classical products. [Device results and limits](docs/qpu.md) cover a single measurement campaign. Use `python benchmarks/qpu_verify.py` in the source distribution to rebuild the recorded layouts and check the published output scores offline.
+The compiler places the actual gates, counts each reference path and adjusts first-bank CZ strengths. The graph keeps zero coefficients in place. Multiple independent products or copies can share a graph. The decoder normalizes the centered endpoint correlations by measured reference powers. The host never multiplies the two operand matrices in this path. It still reduces the measurement records over shots, which can cost more than small classical products.
+
+### Recheck the recorded measurements
+
+```bash
+python benchmarks/qpu_verify.py
+```
+
+In one [hardware campaign](docs/qpu.md), 23 validation graphs at 8,192 shots per graph produced 20 scored outputs. Their median relative error was **3.78%** (range 0.31% to 12.08%). These figures describe the tested inputs and calibration. The script rebuilds graph digests and scores the saved estimates against NumPy. It runs offline and cannot authenticate the original measurements. The [benchmark notes](benchmarks/README.md) describe the aggregate data and a separate noiseless sweep.
 
 ## How the vacuum simulator works
 
@@ -156,7 +167,10 @@ python examples/07_discrete_sampling.py trained.npz
 
 ## Verification and reproduction
 
+From a Git checkout with the SDK installed, run
+
 ```bash
+python -m pip install -e '.[dev]'
 python -m pytest -q
 python -m ruff check .
 python -m build
@@ -178,6 +192,10 @@ The [six Slurm stages](benchmarks/README.md) include CPU simulation, CUDA refere
 **Can I send the serialized job directly?** The MQC3 1.0.0 standard client puts credentials into its submission message. The package requires a separate [trusted transport](docs/hardware.md) and explicit enablement. An offline routing success gives no guarantee of device acceptance.
 
 **Is simulation faster than a classical contraction?** The simulator constructs and propagates gates on the CPU. It is meant for numerical validation and resource measurements. The timings here establish no hardware speedup.
+
+## Contributing and citation
+
+See the [contribution guide](CONTRIBUTING.md), [extension interfaces](docs/v3.md), [security policy](SECURITY.md) and [release checklist](docs/releasing.md). For research use, cite [TNEQ-MQC](CITATION.cff) and record the version, dependency revisions, shot count and calibration settings.
 
 ## License
 
