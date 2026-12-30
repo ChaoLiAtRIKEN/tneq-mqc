@@ -77,37 +77,65 @@ def steps(equation, arrays):
 @dataclass(frozen=True)
 class ChainPlan:
     matrices: list[np.ndarray]
-    transpose_output: bool
+    output_axes: tuple[int, ...]
 
 
 def plan_chain(equation: str, arrays: list[np.ndarray]) -> ChainPlan | None:
-    """Follow a single open matrix path, independent of input and output order.
-
-    Each index is a vertex and each matrix an edge. Only the requested open
-    indices may have degree one. Anything else stays on the general einsum path.
-    """
-    if len(arrays) < 3:
+    """Follow an open matrix path after isolating any retained batch axes."""
+    if len(arrays) < 3 or "->" not in equation:
         return None
-    lhs, arrow, out = equation.replace(" ", "").partition("->")
+    if "..." in equation:
+        lhs, out, _ = oe.parser.parse_einsum_input((equation, *arrays))
+    else:
+        lhs, out = equation.replace(" ", "").split("->")
     terms = lhs.split(",")
-    if not arrow or len(out) != 2 or out[0] == out[1] or len(terms) != len(arrays):
+    if len(terms) != len(arrays) or len(out) < 2 or len(set(out)) != len(out):
         return None
+    if not set(out).issubset(lhs.replace(",", "")):
+        return None  # Let the general parser reject nonexistent output symbols.
+    if any(len(t) != a.ndim or len(set(t)) != len(t) or not a.size for t, a in zip(terms, arrays)):
+        return None
+
+    # TNEQ retains shared batch labels in the output. A label supplied by just
+    # one operand can also be a batch axis when all operands use leading batches.
+    batch = "".join(k for k in out if lhs.count(k) > 1)
+    if len(out) - len(batch) > 2:
+        batch = out[:-2]
+        if any(t[:-2] != "".join(k for k in batch if k in t) for t in terms):
+            return None
+    endpoints = "".join(k for k in out if k not in batch)
+    if len(endpoints) != 2:
+        return None
+    if batch:
+        normalized = []
+        for i, (term, array) in enumerate(zip(terms, arrays)):
+            edge = "".join(k for k in term if k not in batch)
+            if len(edge) != 2:
+                return None
+            # Align batch labels by name, inserting singleton axes for absent
+            # labels. Keep broadcast dimensions as views until dispatch.
+            order = "".join(k for k in batch if k in term) + edge
+            aligned = array.transpose([term.index(k) for k in order])
+            missing = tuple(j for j, k in enumerate(batch) if k not in term)
+            normalized.append(np.expand_dims(aligned, missing) if missing else aligned)
+            terms[i] = edge
+        arrays = normalized
 
     incident = defaultdict(list)
-    for i, (term, matrix) in enumerate(zip(terms, arrays)):
-        if len(term) != 2 or term[0] == term[1] or matrix.ndim != 2 or not matrix.size:
+    for i, term in enumerate(terms):
+        if len(term) != 2:
             return None
         for axis, label in enumerate(term):
             incident[label].append((i, axis))
 
-    if any(len(incident[label]) != 1 for label in out):
+    if any(len(incident[label]) != 1 for label in endpoints):
         return None
-    if any(len(edges) != 2 for label, edges in incident.items() if label not in out):
+    if any(len(edges) != 2 for label, edges in incident.items() if label not in endpoints):
         return None
 
     # Prefer the original row-to-column direction even when TNEQ sorts the
     # output axes in reverse. This preserves the calibrated physical layout.
-    start, end = out
+    start, end = endpoints
     if incident[start][0][1] == 1 and incident[end][0][1] == 0:
         start, end = end, start
 
@@ -117,12 +145,13 @@ def plan_chain(equation: str, arrays: list[np.ndarray]) -> ChainPlan | None:
     while label != end:
         edges = incident[label]
         i, axis = edges[-1] if edges[0][0] == previous else edges[0]
-        matrix = arrays[i] if axis == 0 else arrays[i].T
-        if ordered and ordered[-1].shape[1] != matrix.shape[0]:
+        matrix = arrays[i] if axis == 0 else arrays[i].swapaxes(-1, -2)
+        if ordered and ordered[-1].shape[-1] != matrix.shape[-2]:
             return None  # Broadcast bonds require the general lowering.
         ordered.append(matrix)
         previous, label = i, terms[i][1 - axis]
 
     if len(ordered) != len(arrays):
         return None  # A disconnected cycle also satisfies the degree test.
-    return ChainPlan(ordered, start != out[0])
+    order = batch + start + end
+    return ChainPlan(ordered, tuple(order.index(k) for k in out))

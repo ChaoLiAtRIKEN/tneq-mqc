@@ -176,7 +176,16 @@ print(result.tensor * result.scale)
 
 This runs locally by default. The `mqc` strategy supports inference only. Use `torch.no_grad()` for trainable weights. [Load a checkpoint](examples/tneq_inference.py).
 
-[Try the TNEQ chain examples](docs/tneq.md#automatic-chain-fusion) to contract eleven orthogonal matrices between two vectors and compute a 50-spin Ising correlation. Each example fits in one optical circuit.
+Run the [TNEQ applications](docs/tneq.md#handwritten-digits) locally. The first script checks a 33 × 33 product, a 98-dimensional inner product, eleven orthogonal matrices between two vectors and a 50-spin Ising correlation. Each [chain](docs/tneq.md#automatic-chain-fusion) fits in one optical circuit.
+
+```bash
+python examples/tneq_chains.py
+python -m pip install -e '.[applications]'
+python examples/tneq_images.py        # Train and classify handwritten 3s and 5s
+python examples/tneq_born_digits.py   # Generate 32 binary images
+```
+
+For a single MNIST reconstruction, pass a local 28 × 28 NumPy image to `python examples/tneq_images.py --mnist image.npy`. The other digit demos use the 8 × 8 dataset bundled with scikit-learn.
 
 ## Connect to MQC3
 
@@ -191,7 +200,7 @@ TNEQ-MQC plans the contraction and maps matrix products to optical gates. A simu
 
 - A real `(m, k) @ (k, n)` product needs `m + k + n` modes per copy. A complex product needs `m + 2k + 2n`. Larger products split into tiles. Each circuit uses its own shot budget.
 - Inspect `engine.stats.circuits`, `peak_modes`, `total_shots` and `classical_fallbacks`. A permutation or a unary reduction can use zero circuits.
-- `max_circuits` limits each `matmul` call. The engine raises an error if the call exceeds that budget unless you opt into NumPy fallback with `allow_fallback=True`. A full tensor network can make several calls.
+- `max_circuits` limits each matrix product or fused segment across its batch and tiles. The engine raises an error if the call exceeds that budget unless you opt into NumPy fallback with `allow_fallback=True`. A full tensor network can make several calls.
 - The compiler accepts `float32`, `float64`, `complex64` and `complex128`. Use explicit conjugation with NumPy inputs. The [TNEQ adapter](docs/tneq.md) handles Hermitian views.
 
 </details>

@@ -15,6 +15,7 @@ dependencies = ["numpy>=2.1,<3", "mqc3==1.0.0", "opt_einsum>=3.4,<4"]
 
 [project.optional-dependencies]
 tneq = ["torch>=2.4", "tqdm", "safetensors", "scipy"]
+applications = ["scikit-learn>=1.4", "threadpoolctl>=3"]
 dev = ["pytest>=8", "build", "ruff"]
 
 [tool.setuptools.packages.find]

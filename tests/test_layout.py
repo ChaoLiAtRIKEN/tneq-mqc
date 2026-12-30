@@ -131,8 +131,8 @@ def test_invalid_stacks():
     triple = (*pair, np.eye(2))
     with pytest.raises(ValueError, match="pair"):
         stacked_graph([triple])
-    with pytest.raises(ValueError, match="two or three"):
-        stacked_chains([(*pair, *pair)])
+    with pytest.raises(ValueError, match="two through four"):
+        stacked_chains([(*pair, *triple)])
     with pytest.raises(ValueError, match="same shapes"):
         stacked_chains([triple, pair])
     with pytest.raises(ValueError, match="same shapes"):

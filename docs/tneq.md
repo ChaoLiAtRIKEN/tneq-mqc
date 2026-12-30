@@ -33,14 +33,63 @@ The output is a `TNTensor` on the first input device. The PyTorch adapter moves 
 
 ## Automatic chain fusion
 
-With the optional dependencies above, run `python examples/tneq_chains.py`. The [example](../examples/tneq_chains.py) builds both networks as TNEQ graphs and calls `EngineCommon(backend=backend, strategy="mqc").contract(net)` on the ideal simulator. It checks each result against an independent reference and verifies that each graph used one circuit with no fallback.
+The [chain example](../examples/tneq_chains.py) runs four checks on the ideal simulator. Run `python examples/tneq_chains.py`. Each case uses one circuit with no fallback.
+
+`contract_chain` builds a TNEQ `QCTN`, calls `EngineCommon(...).contract(net)` and returns a NumPy array in row-column order. Pass matrices with shapes `(m, k)` or `(batch, m, k)`. A shared matrix or a size-one batch broadcasts over the other inputs. For an existing QCTN use the strategy directly as shown above.
+
+```python
+import numpy as np
+from tneq_mqc import OpticalEngine
+from tneq_mqc.tneq import contract_chain
+
+rng = np.random.default_rng(42)
+layers = [rng.normal(size=(20, m, n)) for m, n in [(1, 4), (4, 4), (4, 4), (4, 1)]]
+optical = OpticalEngine()
+scores = contract_chain(layers, engine=optical)
+reference = contract_chain(layers, strategy="einsum_default")
+np.testing.assert_allclose(scores, reference, atol=1e-11)
+print(scores.shape, optical.stats)  # (20, 1, 1), 20 circuits, 3 fused products each
+```
+
+- **Matrix product and inner product.** The real 33 × 33 matrix product uses 99 modes. A row and a column of length 98 use 100 modes. Their references are NumPy products.
 
 - **Orthogonal matrices.** Two length-eight vectors enclose eleven real 8 × 8 matrices. The 12 products need 98 modes and give approximately −1.15480716 with seed 42.
 - **Open Ising chain.** At zero field and βJ = 2, each of the 49 bonds has a 2 × 2 transfer matrix with diagonal 1 and off-diagonal exp(−4). The common Boltzmann factor cancels in the correlation. For the endpoint weight matrix M, subtract the sum of the off-diagonal entries from the trace and divide by the sum of all entries. The result is tanh(2) raised to the 49th power, about 0.16610530. All 48 products fit in 100 modes. This example demonstrates ideal simulation.
 
-For an open chain of rank-two tensors, the planner follows shared indices even if TNEQ changes operand order or reverses the two output indices. It transposes individual matrices as needed, then returns axes in the requested order. Represent boundary vectors as matrices of shape (1, d) and (d, 1). Loops, branches, batch indices and broadcast bonds use the general contraction planner.
+For an open chain of rank-two tensors, the planner follows shared indices even if TNEQ changes operand order or reverses the two output indices. It transposes individual matrices as needed, then returns axes in the requested order. Represent boundary vectors as matrices of shape (1, d) and (d, 1). The planner keeps shared batch axes and fuses the products within each sample. Loops, branches and broadcast contraction bonds use the general planner.
 
-By default, the available modes determine the fusion depth. Set `OpticalEngine(fusion_depth=8)` to keep the earlier cap or choose a smaller value to limit optical depth. A 51-spin chain with the same encoding requires two circuits. Check `optical.stats.circuits` and `optical.stats.max_fused_products` after a trial with fresh engine statistics. The `max_circuits` option limits each individual matrix multiplication, so it cannot guarantee a single circuit for the entire network.
+By default, the available modes determine the fusion depth. Set `OpticalEngine(fusion_depth=8)` to keep the earlier cap or choose a smaller value to limit optical depth. A 51-spin chain with the same encoding requires two circuits. Check `optical.stats.circuits` and `optical.stats.max_fused_products` after a trial with fresh engine statistics. The `max_circuits` option applies to each binary product or fused segment across its batch and tiles. Inspect the total before selecting live hardware.
+
+## Handwritten digits
+
+Install the additional dependencies after the TNEQ setup above. Both 8 × 8 examples use scikit-learn's local digits dataset and a stratified split of 273 training images and 92 held-out images. The scripts train with the classical TNEQ strategy and PyTorch autograd, then use `mqc` on the ideal simulator for inference.
+
+```bash
+python -m pip install -e '.[applications]'
+python examples/tneq_images.py
+python examples/tneq_born_digits.py --output generated.npy
+```
+
+- [Classification](../examples/tneq_images.py) divides each image into four patches. The CPU maps the patches to four matrices. A single batched QCTN evaluates the 92 scores. Positive scores and ties predict 5. Each sample takes 14 modes. See [hardware packing](hardware.md#batching-and-budgets) for an experimental layout that packs up to seven of these samples into one graph.
+- [Generation](../examples/tneq_born_digits.py) trains a binary MPS using TNEQ graphs for amplitudes and normalization. The host groups pairs of pixels into 32 four-level sites. Sampling 32 images together takes 32 sequential optical steps with a peak of 72 modes. The output array has shape `(32, 8, 8)`. Choose a new file name for each run. Pass `--checkpoint paired.npz` to reuse compatible weights saved with `MPSBorn.save`.
+- [Reconstruction](../examples/tneq_images.py) uses one 28 × 28 image supplied as `python examples/tneq_images.py --mnist image.npy`. The script normalizes it to unit Frobenius norm and fits two cores joined by an eight-dimensional bond. The optical contraction uses 49 + 8 + 16 modes. Compare the normalized result against the classical strategy before restoring the input norm.
+
+## Batched Born sampling
+
+Use a standard PyTorch TNEQ MPS Born machine, or import an open MPS with uniform internal bonds and a common physical dimension. The import preserves the last core and the original bond basis.
+
+```python
+from tneq_mqc import OpticalEngine
+from tneq_mqc.born import example_cores
+from tneq_mqc.tneq import born_machine_from_mps, sample_discrete
+
+model = born_machine_from_mps(example_cores())
+optical = OpticalEngine()
+draws = sample_discrete(model, 32, seed=42, engine=optical)
+print(draws.shape, optical.stats)  # (32, 4) for the four-site example
+```
+
+`sample_discrete` and the continuous Hermite sampler `sample` read the current model weights on each call. The CPU prepares a right-canonical MPS and performs normalization and random draws. Each site advances all prefixes through a TNEQ contraction. The next site depends on the sampled outcomes. Large batches can require multiple circuits per site. Both helpers accept an explicit optical engine or use the engine selected by `use_engine`. The generic `EngineCommon` sampling methods remain available for other graph and measurement layouts.
 
 ## Load a trained Born machine
 
@@ -49,7 +98,7 @@ Use the original graph, physical dimension, input preparation and a compatible d
 ```python
 import torch
 from tneq_qc import BornMachine, DataGenerator, DiscreteDataGenerator, TNTensor
-from tneq_mqc.strategy import as_mps, preserve_measurements
+from tneq_mqc.tneq import preserve_measurements, sample, sample_discrete
 
 model = BornMachine(graph, 2, backend=backend).auto_init(orthogonal=True)
 model._submodules["tn"].load_cores("weights.safetensors")
@@ -79,12 +128,11 @@ with torch.no_grad():
         )
 print(joint, first, direct, xs, bits)
 
-fast = as_mps(model)
-print(fast.sample_discrete(88, seed=42))
-print(fast.sample(88, seed=42))
+print(sample_discrete(model, 88, seed=42))
+print(sample(model, 88, seed=42))
 ```
 
-Run `python examples/tneq_inference.py --sites 3 --bond 2 --checkpoint weights.safetensors` with a matching gate checkpoint. To load a whole saved QCTN directly, call `qctn.load_cores(path)` on the matching graph. After loading new weights into the `tn` submodule, call `model.build()` again to reconstruct its conjugate branch and call `as_mps(model)` again to refresh the fast sampler.
+Run `python examples/tneq_inference.py --sites 3 --bond 2 --checkpoint weights.safetensors` with a matching gate checkpoint. To load a whole saved QCTN directly, call `qctn.load_cores(path)` on the matching graph. After loading new weights into the `tn` submodule, call `model.build()` again to reconstruct its conjugate branch and refresh any explicit `as_mps(model)` snapshots.
 
 ## Choosing a sampling path
 

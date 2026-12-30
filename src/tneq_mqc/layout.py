@@ -69,36 +69,53 @@ def _place(graph: GraphRepr, banks: Sequence[np.ndarray], top: int = 0, start: i
             put(ops.PhaseRotation((h, turn), -pi / 2, swap=False))
             put(ops.Measurement((h, turn + 1 + banks[2].shape[1]), pi / 2))
 
-    # In a three-bank chain the second hidden modes continue horizontally.
-    # The final targets start above them, to the right of the reference readouts.
-    if len(banks) == 3:
+    # Continue the next vertical bank to the right of the reference readouts.
+    if len(banks) >= 3:
         for j in range(banks[2].shape[1]):
             w = turn + 1 + j
             put(ops.Initialization((split - 1, w), -pi / 2, (start + m + k + n + j, -1)))
             put(ops.PhaseRotation((split, w), pi / 2, swap=False))
             for i in range(n):
                 put(ops.ControlledZ((split + 1 + i, w), float(banks[2][i, j]), swap=False))
-            put(ops.Measurement((split + 1 + n, w), 0.0))
+            if len(banks) == 3:
+                put(ops.Measurement((split + 1 + n, w), 0.0))
+            else:
+                put(ops.PhaseRotation((split + 1 + n, w), -pi / 2, swap=False))
+                put(ops.Measurement((split + 2 + n + banks[3].shape[1], w), pi / 2))
+
+    # For a fourth bank, turn the third bank into vertical hidden modes
+    # and write into new horizontal targets below the second bank.
+    if len(banks) == 4:
+        q, p = banks[3].shape
+        for i in range(p):
+            h = split + 2 + n + i
+            put(ops.Initialization((h, turn - 1), -pi / 2, (-1, start + m + k + n + q + i)))
+            put(ops.PhaseRotation((h, turn), pi / 2, swap=False))
+            for j in range(q):
+                put(ops.ControlledZ((h, turn + 1 + j), float(banks[3][j, i]), swap=False))
+            put(ops.Measurement((h, turn + 1 + q), 0.0))
 
 
 def stacked_chains(chains: Sequence[Sequence[np.ndarray]]) -> GraphRepr:
-    """Pack equal-shaped two- or three-bank products into disjoint rows of one graph.
+    """Pack equal-shaped two-, three-, or four-bank products into disjoint rows of one graph.
 
     Each product has consecutive modes in layer order. Replication adds rows
     and readouts but leaves both the number of steps and each path unchanged.
     """
     groups = [tuple(np.asarray(bank) for bank in chain) for chain in chains]
-    if not groups or len(groups[0]) not in (2, 3):
-        raise ValueError("expected at least one chain of two or three banks")
+    if not groups or len(groups[0]) not in (2, 3, 4):
+        raise ValueError("expected at least one chain of two through four banks")
     first = groups[0]
     modes = _validate(first)
     height = first[0].shape[0] + first[1].shape[1] + 4
+    if len(first) == 4:
+        height += first[3].shape[1] + 1
     if modes * len(groups) > _MAX_MODES:
         raise ValueError("stack exceeds 100 modes")
     if height * len(groups) > _HEIGHT:
         raise ValueError("stack exceeds 101 rows")
     steps = first[0].shape[1] + 3
-    if len(first) == 3:
+    if len(first) >= 3:
         steps += 1 + first[2].shape[1]
     graph = GraphRepr(_HEIGHT, steps)
     _place(graph, first)

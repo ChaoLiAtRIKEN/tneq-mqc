@@ -30,11 +30,12 @@ The first four rows include the error of fitting the image with two cores. The l
 
 The two endpoints use one mode each. Twelve groups of eight intermediate modes bring the total to 98. Each of the eleven dense matrix blocks uses 64 controlled-Z couplings and the two vectors add eight each, for 720 in total. The diagram shows the logical coefficients before gate rescaling. Brighter, thicker lines indicate larger magnitudes.
 
-The recorded run used an explicit depth of 12 with version 0.3.0. The current planner fits all 12 products in one circuit automatically. This code checks the ideal optical calculation from the same inputs.
+The recorded run used an explicit depth of 12 with version 0.3.0. The current planner fits all 12 products in one circuit automatically. After [setting up TNEQ](tneq.md), use this code to check the ideal optical calculation from the same inputs.
 
 ```python
 import numpy as np
 from tneq_mqc import OpticalEngine
+from tneq_mqc.tneq import contract_chain
 
 rng = np.random.default_rng(42)
 x = rng.uniform(-1, 1, (1, 8))
@@ -45,8 +46,8 @@ for _ in range(11):
     matrices.append(q * np.where(np.diag(r) < 0, -1.0, 1.0))
 
 chain = [x, *matrices, y]
-engine = OpticalEngine(fusion_depth=12, max_circuits=1, allow_fallback=False)
-result = engine.chain(chain)
+engine = OpticalEngine(max_circuits=1, allow_fallback=False)
+result = contract_chain(chain, engine=engine)
 np.testing.assert_allclose(result, np.linalg.multi_dot(chain), atol=1e-12, rtol=1e-12)
 assert engine.stats.circuits == 1 and engine.stats.peak_modes == 98
 print(result.item())  # approximately -1.154807

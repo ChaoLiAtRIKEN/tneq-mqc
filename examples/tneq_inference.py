@@ -7,7 +7,7 @@ import torch
 from tneq_qc import BackendFactory, BornMachine, EngineCommon, QCTNHelper, TNTensor
 
 import tneq_mqc
-from tneq_mqc.strategy import as_mps, preserve_measurements
+from tneq_mqc.tneq import preserve_measurements, sample_discrete
 
 
 def main():
@@ -34,8 +34,7 @@ def main():
             marginal = engine.marginal_probability(qctn, evidence)
         print("Squared norm", norm)
         print("P(first site = 0)", marginal / norm)
-        fast = as_mps(model)
-        print("Batched draws", fast.sample_discrete(8, seed=17), sep="\n")
+        print("Batched draws", sample_discrete(model, 8, seed=17), sep="\n")
         print("Optical work", optical.stats)
 
 

@@ -1,5 +1,7 @@
 # MPS Born inference
 
+For an existing TNEQ model, use [batched Born sampling](tneq.md#batched-born-sampling) to run each prefix update through the TNEQ optical strategy. The [digit example](../examples/tneq_born_digits.py) trains on 3s and 5s and generates 32 images. The standalone interface below works without a TNEQ checkout.
+
 `MPSBorn` takes a snapshot of an open-boundary matrix product state (MPS).
 Each real or complex core has shape `(left bond, K, right bond)`. The two
 outer bonds have size one. All sites use the same physical dimension `K`.

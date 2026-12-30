@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `tneq_mqc.tneq` for matrix chains, importing MPS weights into TNEQ and sampling batches of discrete or continuous outcomes from TNEQ Born machines.
+- Train and evaluate handwritten digit examples with TNEQ. Install the optional `applications` extra for the local scikit-learn dataset.
+- Fuse matrix chains across broadcast batches. Apply `max_circuits` to each fused segment across its batch. Calibrated hardware users can opt into packing independent four-matrix chains with `pack_four_matrix_chains=True`.
+
 - Fuse open matrix chains from TNEQ and explicit einsum equations even when operands or axes are reordered. Preserve the requested output order.
 - Use the available mode budget as the default fusion limit. Set `fusion_depth=8` to retain the earlier limit. Recheck calibration and shot budgets when the physical layout changes.
 - Add an offline TNEQ example for an orthogonal matrix chain and the endpoint correlation of an open Ising chain.

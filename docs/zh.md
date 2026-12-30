@@ -49,6 +49,23 @@ print(tneq_mqc.current_engine().stats)
 
 原生接口支持 `calculate_probability`、`full_probability`、`marginal_probability`、`sample` 和 `sample_discrete`。在固定版本中，测量张量的原地更新可能保留到下一次调用。复用网络时，用 `with preserve_measurements(combined):` 分别包裹每次调用。加载原生训练权重前，先建立和训练时相同的图。通过 `load_cores` 读入后重新构建组合图。若模型权重需要梯度，推断时使用 `torch.no_grad()`。详见[完整示例](tneq.md)。
 
+## 用 TNEQ 运行七个应用
+
+在完成上面的 TNEQ 安装后，可用以下命令运行。默认使用本地理想模拟器。
+
+```bash
+python examples/tneq_chains.py
+python -m pip install -e '.[applications]'
+python examples/tneq_images.py
+python examples/tneq_born_digits.py --output generated.npy
+```
+
+- [矩阵链示例](../examples/tneq_chains.py)通过 `tneq_mqc.tneq.contract_chain` 建立 QCTN，验证 33 × 33 矩阵乘法、98 维内积、11 个正交矩阵的连乘和 50 个自旋的 Ising 端点关联。每个例子都能在一张光路中完成。
+- [图像示例](../examples/tneq_images.py)默认训练 3 和 5 的分类器。CPU 将四个图块分别映射为矩阵，再对整个测试集调用一次 TNEQ 收缩。每个样本的三次乘法自动融合。若要重建一张 MNIST 图片，准备一个 28 × 28 的 NumPy 数组文件，运行 `python examples/tneq_images.py --mnist image.npy`。
+- [生成示例](../examples/tneq_born_digits.py)用 TNEQ 训练 Born Machine，再调用 `tneq_mqc.tneq.sample_discrete`。每一步通过 TNEQ 一起更新 32 张图片的前缀，主机计算条件概率并抽样。每两个像素构成一个四态站点，32 步后输出形状为 `(32, 8, 8)` 的数组。
+
+两个 8 × 8 示例使用 scikit-learn 自带的手写数字。训练使用 TNEQ 经典策略及 PyTorch 自动微分，推断切换到 `mqc` 策略。一个批次可以包含多张光路，具体数量见 `engine.stats.circuits`。详见[批量融合和采样](tneq.md#automatic-chain-fusion)。
+
 ## 连续采样和离散采样
 
 ```python

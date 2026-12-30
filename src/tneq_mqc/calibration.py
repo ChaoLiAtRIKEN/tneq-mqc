@@ -124,8 +124,11 @@ def graph_digest(graph: GraphRepr, *, topology=False) -> str:
 
 
 def capacity(shape, max_modes):
-    """Number of disjoint two- or three-bank products that fit in one graph."""
-    return min(max_modes // sum(shape), max(1, 101 // (shape[0] + shape[2] + 4)))
+    """Number of equal-shaped products that fit in disjoint rows."""
+    rows = shape[0] + shape[2] + 4
+    if len(shape) == 5:
+        rows += shape[4] + 1
+    return min(max_modes // sum(shape), max(1, 101 // rows))
 
 
 def _normalize(matrices, max_modes):
@@ -196,10 +199,11 @@ def compile_batch(chains, calibration: PathCalibration, *, max_modes=100) -> Cal
     if not data or any(item[0] != data[0][0] for item in data):
         raise ValueError("Expected equal-shaped products")
     widths = data[0][0]
-    slots = capacity(widths, max_modes) if len(widths) in (3, 4) else 1
+    slots = capacity(widths, max_modes) if len(widths) in (3, 4, 5) else 1
     if len(data) > slots:
         raise ValueError("Batch exceeds layout capacity")
-    copies = min(calibration.copies, slots // len(data))
+    # Long chains keep one copy and the original single-graph routing.
+    copies = min(calibration.copies, slots // len(data)) if len(widths) <= 4 else 1
     blocks, exponents, scales = [], [], []
     for _, banks, exponent in data:
         scale = 1.0

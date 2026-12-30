@@ -7,7 +7,7 @@ Run `python examples/09_hardware.py` after installing the package. The demo prep
 | Use case | Preparation | Readout |
 |---|---|---|
 | Calibrated matrix chain | `compile_calibrated`, then `prepare_graph` | Logical samples from `graph_samples`, then `decode_calibrated` |
-| Several equal-shaped chains of two or three matrices | `compile_batch`, then `prepare_graph` | Logical samples from `graph_samples`, then `decode_batch` |
+| Several equal-shaped chains of two, three or four matrices | `compile_batch`, then `prepare_graph` | Logical samples from `graph_samples`, then `decode_batch` |
 | Historical circuit interface | `compile_chain`, then `prepare` | Terminal covariance from `run`, then `decode` |
 
 Keep job bytes private. Gate strengths can encode weights or input data.
@@ -81,8 +81,9 @@ Centering removes constant offsets. The denominator normalizes each row using th
 `OpticalEngine()` defaults to the offline Gaussian simulator. The engine selects graph compilation when given a `HardwareExecutor` with a `PathCalibration`. The direct graph compiler accepts real matrices. The engine also lowers complex matrix pairs to real blocks using $m+2k+2n$ modes before tiling.
 
 - `max_modes` ranges from 3 to 100. Larger products are tiled by the engine. A direct compile call requires the entire chain to fit. The separate physical layout limit is 101 local macronodes.
-- With `pack_batch=True`, the engine can put several untiled broadcast products of the same shape into one graph. Use `pack_batch=False` to keep batch members separate. `copies` is a per-product upper bound. Each stacked real pair occupies $m+n+4$ layout rows, so row capacity can limit packing before the 100-mode limit. Explicit packing and replication support chains of two or three matrices. Longer chains use one copy.
-- `max_circuits` limits one `matmul` call across its batch and tiles. A chain or tensor network can make multiple calls. Review the total job and shot budget before enabling any transport. A budget overrun raises by default. Explicit `allow_fallback=True` permits a classical product in this case. Transport failures propagate as errors.
+- With `pack_batch=True`, the engine can put several untiled broadcast products of the same shape into one graph. Use `pack_batch=False` to keep batch members separate. `copies` is a per-product upper bound. Each stacked real pair occupies $m+n+4$ layout rows, so row capacity can limit packing before the 100-mode limit. Chains of two or three matrices support replication and packing.
+- To pack four-matrix chains, set `OpticalEngine(executor, pack_four_matrix_chains=True)` with a calibrated `HardwareExecutor` and `pack_batch=True`. Each chain uses a single copy. The default keeps the historical one-chain layout. For the classifier widths (1, 4, 4, 4, 1), 20 cases fit in groups of 7, 7 and 6, peaking at 98 modes. This layout has been checked with simulated graph measurements. Device accuracy and calibration for each group size still need validation. Longer chains use one copy per graph.
+- `max_circuits` limits one binary product or fused segment across its batch and tiles. A chain or tensor network can make multiple calls. Review the total job and shot budget before enabling any transport. A budget overrun raises by default. Explicit `allow_fallback=True` permits a classical product in this case. Transport failures propagate as errors.
 - `engine.stats.circuits` counts executions. `optical_blocks` includes copies. `total_shots` counts shots once per executed graph, even when many products share it. Multiple copies can share noise and do not guarantee independent draws.
 
 Use `compile_batch` and `decode_batch` from `tneq_mqc.calibration` for explicit packing. The batch decoder returns shape `(batch_size, rows, columns)` after averaging each product's copies.
@@ -125,6 +126,6 @@ Run `python -m pytest tests/test_calibration.py tests/test_calibrated_physics.py
 
 校准参数来自静态记录。请从同一份可信校准记录中读取 `initial_variance`、`variance_per_step`、增益上限和 `topology_sha256`。编译器按实际光路的步数估计参考端方差，并据此调整第一组 CZ 门的增益。拓扑摘要允许 CZ 权重变化。传输层还须核对服务端实际执行的完整图、任务归属和 shots 数，单独的 `GraphResult` 无法证明这些信息。
 
-`OpticalEngine` 最多使用 100 个逻辑模式。设置 `pack_batch=True` 可合并适合的批量乘法，`copies=2` 表示每组最多两份。图的行数、批大小和分块都可能影响实际布局。解码器只用参考端 X 和输出端 P 的测量值。CPU 仍需按 shots 计算中心化互相关、归一化并合并各分块。更多 shots 无法消除模型偏差，也不能据此推断硬件加速。
+`OpticalEngine` 最多使用 100 个逻辑模式。设置 `pack_batch=True` 可合并适合的批量乘法，`copies=2` 表示每组最多两份。四矩阵链默认沿用逐样本布局。额外开启 `pack_four_matrix_chains=True` 可以把多条独立的四矩阵链放入同一张图，每条链仅一份。该布局目前仅通过离线验证。图的行数、批大小和分块都可能影响实际布局。解码器只用参考端 X 和输出端 P 的测量值。CPU 仍需按 shots 计算中心化互相关、归一化并合并各分块。更多 shots 无法消除模型偏差，也不能据此推断硬件加速。
 
 离线回放时先用 `graph_samples` 恢复逻辑模式顺序，再调用 `decode_calibrated` 或 `decode_batch`。旧版 `CircuitResult` 走原来的协方差解码路径。真机运行需要显式启用并提供可信传输层，凭据只通过独立进程的环境变量注入。

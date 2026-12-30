@@ -1,12 +1,9 @@
-"""Contract two QCTN chains with the TNEQ optical strategy, offline by default."""
-
-from string import ascii_lowercase, ascii_uppercase
+"""Contract four QCTN chains with the TNEQ optical strategy, offline by default."""
 
 import numpy as np
-import torch
-from tneq_qc import QCTN, BackendFactory, EngineCommon, TNTensor
 
-from tneq_mqc import OpticalEngine, use_engine
+from tneq_mqc import OpticalEngine
+from tneq_mqc.tneq import contract_chain
 
 
 def orthogonal_chain():
@@ -35,34 +32,30 @@ def correlation(weights):
 
 
 def contract(matrices, optical):
-    """Build a TNEQ graph. Only the strategy chooses the execution order."""
-    names = (ascii_uppercase + ascii_lowercase)[: len(matrices)]
-    graph = f"-{matrices[0].shape[0]}-" + "".join(
-        f"{name}-{a.shape[1]}-" for name, a in zip(names, matrices, strict=True)
-    )
-    backend = BackendFactory.create_backend("pytorch", device="cpu", dtype="float64")
-    net = QCTN(graph, backend=backend)
-    for name, a in zip(names, matrices, strict=True):
-        net.cores_weights[name] = TNTensor(torch.tensor(a, dtype=torch.float64))
-    with torch.no_grad(), use_engine(optical):
-        value = EngineCommon(backend=backend, strategy="mqc").contract(net)
-    # TNEQ orders the two open indices. Both observables are transpose invariant.
-    return (value.tensor * value.scale).numpy()
+    """Return the matrix product in row-column order, including nonsymmetric outputs."""
+    return contract_chain(matrices, engine=optical)
 
 
 def main():
+    a, b = np.random.default_rng(20261231).uniform(-1, 1, (2, 33, 33))
+    x, y = np.random.default_rng(42).uniform(-1, 1, (2, 98))
     chain = orthogonal_chain()
-    for name, matrices, observe, reference, modes in [
-        ("Orthogonal", chain, np.ndarray.item, np.linalg.multi_dot(chain).item(), 98),
-        ("Ising", ising_chain(), correlation, np.tanh(2.0) ** 49, 100),
+    # The original dot-product graph placed y on the reference side.
+    for name, matrices, reference, modes in [
+        ("Matrix multiplication", [a, b], a @ b, 99),
+        ("Inner product", [y[None, :], x[:, None]], x @ y, 100),
+        ("Orthogonal", chain, np.linalg.multi_dot(chain).item(), 98),
+        ("Ising", ising_chain(), np.tanh(2.0) ** 49, 100),
     ]:
         optical = OpticalEngine()
-        result = observe(contract(matrices, optical))
+        result = contract(matrices, optical)
+        if name == "Ising":
+            result = correlation(result)
         stats = optical.stats
         np.testing.assert_allclose(result, reference, atol=1e-12, rtol=1e-12)
         assert stats.circuits == 1 and stats.peak_modes == modes
         assert stats.classical_fallbacks == 0 and stats.max_fused_products == len(matrices) - 1
-        print(f"{name}   {result:.10f}   {stats}")
+        print(name, np.squeeze(result) if np.size(result) == 1 else result.shape, stats)
 
 
 if __name__ == "__main__":

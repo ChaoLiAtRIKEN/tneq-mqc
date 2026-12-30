@@ -16,7 +16,7 @@ from tneq_qc import (
 )
 from tneq_qc.contractor.cotengra_strategy import assemble_global_einsum
 
-from .engine import OpticalEngine, current_engine
+from .engine import current_engine
 
 
 class MQCStrategy(ContractionStrategy):
@@ -84,12 +84,17 @@ def preserve_measurements(qctn):
         qctn.cores_weights.update(original)
 
 
-def as_mps(model: BornMachine, engine: OpticalEngine | None = None):
-    """Snapshot a standard TNEQ BornMachine with product input into an MPSBorn.
+def _site_graph(n, bond, k):
+    """Keep one gate per input core, with a single-output gate at the right end."""
+    return QCTNHelper.mps(n + 1, bond_dim=bond, phys_dim=k).rsplit("\n", 1)[0]
 
-    The conversion is classical model preparation. Contract the independent
-    input state vectors into their respective gates and expose the final gate's
-    second output through an identity core. No dense wavefunction is formed.
+
+def as_mps(model: BornMachine, engine=None):
+    """Snapshot a TNEQ MPS Born machine with product input into an MPSBorn.
+
+    Contract the product inputs into their gates on the host. A standard
+    TNEQ chain exposes the final output with an identity core. Imported
+    chains keep their final single-site gate. No dense wavefunction is formed.
     """
     from .born import MPSBorn
 
@@ -105,20 +110,25 @@ def as_mps(model: BornMachine, engine: OpticalEngine | None = None):
     state = list(arrays(model._submodules["state"]))
     tn = model._submodules["tn"]
     gates = list(arrays(tn))
+    if not state or not gates:
+        raise ValueError("Initialize the BornMachine before sampling")
     n, k = len(state), state[0].size
-    if tn.graph != QCTNHelper.mps(n, bond_dim=gates[0].shape[-1], phys_dim=k):
-        raise ValueError("as_mps requires the standard QCTNHelper.mps graph")
+    bond = gates[0].shape[-1]
+    separate_last = tn.graph == _site_graph(n, bond, k)
+    if not separate_last and tn.graph != QCTNHelper.mps(n, bond_dim=bond, phys_dim=k):
+        raise ValueError("as_mps requires a QCTNHelper.mps or born_machine_from_mps graph")
     if n == 1:
         cores = [(state[0] @ gates[0]).reshape(1, k, 1)]
     else:
         cores = []
-        for i, gate in enumerate(gates):
+        for i, gate in enumerate(gates[: n - 1]):
             # Gate axes are (left input, fresh input, site output, right output).
             local = np.einsum("labc,a->lbc", gate, state[i + 1])
             if i == 0:
                 local = np.einsum("l,lbc->bc", state[0], local)[None]
             cores.append(local)
-        cores.append(np.eye(k, dtype=cores[-1].dtype)[:, :, None])
+        last = gates[-1] if separate_last else np.eye(k, dtype=cores[-1].dtype)
+        cores.append(last[:, :, None])
     return MPSBorn(cores, engine=engine if engine is not None else current_engine())
 
 

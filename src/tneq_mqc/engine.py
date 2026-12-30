@@ -64,7 +64,7 @@ class OpticalEngine:
 
     By default, fuse a chain until the mode budget is full. Supply a positive
     fusion_depth to cap the number of products per circuit.
-    max_circuits is a per-matmul budget across all broadcast batch members.
+    max_circuits limits each binary or fused block across all broadcast batch members.
     Without a budget, all nonempty matrix products go through optical readout.
     """
 
@@ -76,6 +76,7 @@ class OpticalEngine:
         fusion_depth=None,
         max_circuits=None,
         allow_fallback=False,
+        pack_four_matrix_chains=False,
     ):
         if not isinstance(max_modes, int) or not 3 <= max_modes <= 100:
             raise ValueError("max_modes must be an integer from 3 to 100")
@@ -86,6 +87,9 @@ class OpticalEngine:
             raise ValueError("fusion_depth must be a positive integer")
         if max_circuits is not None and (not isinstance(max_circuits, int) or max_circuits < 1):
             raise ValueError("max_circuits must be a positive integer")
+        if type(pack_four_matrix_chains) is not bool:
+            raise ValueError("pack_four_matrix_chains must be boolean")
+        self.pack_four_matrix_chains = pack_four_matrix_chains
         self.executor = GaussianSimulator() if executor is None else executor
         self.max_modes = max_modes
         self.fusion_depth = fusion_depth
@@ -99,13 +103,22 @@ class OpticalEngine:
 
     def batch_capacity(self, m, k, n, *, complex_input=False):
         """How many equal-shaped products can share one physical graph."""
-        profile = self._calibration
         factor = 2 if complex_input else 1
         shape = (m, k * factor, n * factor)
         if any(d < 1 for d in shape) or sum(shape) > self.max_modes:
             return 0
+        return self._pack_size(shape)
+
+    def _pack_size(self, shape):
+        profile = self._calibration
         if profile is None or not profile.pack_batch:
             return 1
+        if len(shape) > 4:
+            return (
+                capacity(shape, self.max_modes)
+                if len(shape) == 5 and self.pack_four_matrix_chains
+                else 1
+            )
         return max(1, capacity(shape, self.max_modes) // profile.copies)
 
     def _calibrated_batch(self, chains):
@@ -135,54 +148,56 @@ class OpticalEngine:
         a, b = np.asarray(a), np.asarray(b)
         if a.ndim < 2 or b.ndim < 2 or a.shape[-1] != b.shape[-2]:
             raise ValueError("incompatible matrix dimensions")
-        dtype = _dtype((a, b))
-        batch = np.broadcast_shapes(a.shape[:-2], b.shape[:-2])
-        m, k, n = a.shape[-2], a.shape[-1], b.shape[-1]
-        if not (m and k and n and prod(batch)):
+        return self._products([a, b], _dtype((a, b)))
+
+    def _products(self, matrices, dtype):
+        """Dispatch one binary product or one fused segment across its batch."""
+        batch = np.broadcast_shapes(*(a.shape[:-2] for a in matrices))
+        m, n = matrices[0].shape[-2], matrices[-1].shape[-1]
+        if any(not a.size for a in matrices):
             return np.zeros((*batch, m, n), dtype=dtype)
         complex_ = dtype.kind == "c"
         factor = 2 if complex_ else 1
-        shape = (m, k * factor, n * factor)
-        tile = tile_widths(shape, self.max_modes)
-        count = prod(batch) * prod((d + t - 1) // t for d, t in zip(shape, tile))
-        group = 1
-        if self._calibration is not None and self._calibration.pack_batch and tile == shape:
-            group = self.batch_capacity(m, k, n, complex_input=complex_)
-            count = (prod(batch) + group - 1) // group
+        shape = (m, *(a.shape[-1] * factor for a in matrices))
+        # Only binary products can need tiling. The chain planner already
+        # ensured a fused segment fits, before considering batch replicas.
+        tile = tile_widths(shape, self.max_modes) if len(matrices) == 2 else shape
+        group = self._pack_size(shape) if tile == shape else 1
+        count = ((prod(batch) + group - 1) // group) * prod(
+            (d + t - 1) // t for d, t in zip(shape, tile)
+        )
+        products = len(matrices) - 1
         if self.max_circuits is not None and count > self.max_circuits:
             if not self.allow_fallback:
                 raise RuntimeError(f"product needs {count} circuits, exceeding explicit budget")
-            self.stats.classical_fallbacks += prod(batch)
-            return np.matmul(a.astype(dtype, copy=False), b.astype(dtype, copy=False))
+            self.stats.classical_fallbacks += prod(batch) * products
+            result = matrices[0].astype(dtype, copy=False)
+            for a in matrices[1:]:
+                result = np.matmul(result, a.astype(dtype, copy=False))
+            return result
 
         if self._calibration is not None:
-            if not np.isfinite(a).all() or not np.isfinite(b).all():
+            if any(not np.isfinite(a).all() for a in matrices):
                 raise ValueError("Nonfinite optical input")
             if self._calibration.topology_sha256 is not None:
-                # Reject incompatible final tiles or partial packs before any
-                # acquisition. Different group sizes can share a topology only
-                # when automatic copy clipping gives identical block counts.
                 if any(d % t for d, t in zip(shape, tile)):
                     raise ValueError("Uneven tiles require more than one calibration topology")
-                last = prod(batch) % group
-                if prod(batch) > group and last:
+                if prod(batch) > group and prod(batch) % group:
                     raise ValueError("Uneven packs require more than one calibration topology")
-        a = np.broadcast_to(a, (*batch, m, k))
-        b = np.broadcast_to(b, (*batch, k, n))
+        arrays = [np.broadcast_to(a, (*batch, *a.shape[-2:])) for a in matrices]
         output = np.empty((*batch, m, n), dtype)
-        if group > 1 and prod(batch) > 1:
-            indices = np.ndindex(batch)
-            while chunk := list(itertools.islice(indices, group)):
-                chains = [_real_chain([a[i], b[i]], complex_) for i in chunk]
-                results = _reconstruct(self._calibrated_batch(chains), complex_)
-                for index, value in zip(chunk, results, strict=True):
-                    output[index] = value
-                self.stats.optical_products += len(chunk)
-            return output
-        for index in np.ndindex(batch):
-            first, second = _real_chain([a[index], b[index]], complex_)
-            output[index] = _reconstruct(self._tiled(first, second, tile), complex_)
-            self.stats.optical_products += 1
+        indices = np.ndindex(batch)
+        while chunk := list(itertools.islice(indices, group)):
+            chains = [_real_chain([a[i] for a in arrays], complex_) for i in chunk]
+            if len(chunk) > 1:
+                results = self._calibrated_batch(chains)
+            elif tile != shape:
+                results = [self._tiled(*chains[0], tile)]
+            else:
+                results = [self._execute(chains[0])]
+            for index, value in zip(chunk, results, strict=True):
+                output[index] = _reconstruct(value, complex_)
+            self.stats.optical_products += len(chunk) * products
         return output
 
     def _tiled(self, a, b, tile):
@@ -198,22 +213,24 @@ class OpticalEngine:
         return out
 
     def chain(self, matrices: Sequence[np.ndarray]):
-        """Fuse up to fusion_depth consecutive products within the physical mode budget."""
+        """Fuse a matrix chain, broadcasting leading dimensions across each block."""
         arrays = [np.asarray(a) for a in matrices]
-        if not arrays or any(a.ndim != 2 for a in arrays):
+        if not arrays or any(a.ndim < 2 for a in arrays):
             raise ValueError("expected a nonempty matrix chain")
-        if any(a.shape[1] != b.shape[0] for a, b in itertools.pairwise(arrays)):
+        if any(a.shape[-1] != b.shape[-2] for a, b in itertools.pairwise(arrays)):
             raise ValueError("incompatible chain dimensions")
+        # Validate all batches before the first acquisition, even for a split chain.
+        np.broadcast_shapes(*(a.shape[:-2] for a in arrays))
         dtype = _dtype(arrays)
         complex_ = dtype.kind == "c"
         factor = 2 if complex_ else 1
         result = arrays[0].astype(dtype, copy=False)
         pos = 1
         while pos < len(arrays):
-            width = result.shape[0] + factor * result.shape[1]
+            width = result.shape[-2] + factor * result.shape[-1]
             end = pos
             while end < min(len(arrays), pos + self.fusion_depth):
-                width += factor * arrays[end].shape[1]
+                width += factor * arrays[end].shape[-1]
                 if width > self.max_modes or not arrays[end].size or not result.size:
                     break
                 end += 1
@@ -221,9 +238,7 @@ class OpticalEngine:
                 result = self.matmul(result, arrays[pos])
                 pos += 1
             else:
-                banks = _real_chain([result, *arrays[pos:end]], complex_)
-                result = _reconstruct(self._execute(banks), complex_).astype(dtype)
-                self.stats.optical_products += end - pos
+                result = self._products([result, *arrays[pos:end]], dtype)
                 pos = end
         return result
 
@@ -232,7 +247,7 @@ class OpticalEngine:
         chain = plan_chain(equation, arrays)
         if chain is not None:
             result = self.chain(chain.matrices)
-            return result.T if chain.transpose_output else result
+            return result.transpose(chain.output_axes)
         for positions, expr in steps(equation, arrays):
             args = [arrays.pop(i) for i in positions]
             if len(args) == 2:

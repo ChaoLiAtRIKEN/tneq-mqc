@@ -230,7 +230,7 @@ def test_chain_views_and_output_order(dtype, equation, permutation, transposes):
         ("ab,bc,bd->ad", [(2, 2)] * 3),  # hyperedge and reduction
         ("aa,ab,bc->ac", [(2, 2)] * 3),  # diagonal
         ("ab,bc,cd->ad", [(2, 1), (3, 2), (2, 2)]),  # broadcast bond
-        ("bij,bjk,bkl->bil", [(2, 2, 2)] * 3),  # batch
+        ("bij,bjk,bjl->bil", [(2, 2, 2)] * 3),  # batched branch
     ],
 )
 def test_non_chain_uses_general_planner(equation, shapes):
