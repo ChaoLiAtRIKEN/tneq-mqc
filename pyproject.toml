@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tneq-mqc"
+version = "0.3.0"
+description = "Optical tensor contraction and MPS Born inference with MQC3 and TNEQ"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=2.1,<3", "mqc3==1.0.0", "opt_einsum>=3.4,<4"]
+
+[project.optional-dependencies]
+tneq = ["torch>=2.4", "tqdm", "safetensors", "scipy"]
+dev = ["pytest>=8", "build", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
