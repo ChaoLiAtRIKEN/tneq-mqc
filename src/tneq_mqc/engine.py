@@ -15,7 +15,7 @@ from .compiler import compile_chain
 from .decoder import decode
 from .executors import Executor, GaussianSimulator
 from .hardware import HardwareExecutor
-from .planner import lower_binary, simple_chain, steps, tile_widths
+from .planner import lower_binary, plan_chain, steps, tile_widths
 
 
 @dataclass
@@ -62,6 +62,8 @@ def _reconstruct(result, complex_):
 class OpticalEngine:
     """Greedy fusion with optional explicit classical fallback for large products.
 
+    By default, fuse a chain until the mode budget is full. Supply a positive
+    fusion_depth to cap the number of products per circuit.
     max_circuits is a per-matmul budget across all broadcast batch members.
     Without a budget, all nonempty matrix products go through optical readout.
     """
@@ -71,12 +73,15 @@ class OpticalEngine:
         executor: Executor | None = None,
         *,
         max_modes=100,
-        fusion_depth=8,
+        fusion_depth=None,
         max_circuits=None,
         allow_fallback=False,
     ):
         if not isinstance(max_modes, int) or not 3 <= max_modes <= 100:
             raise ValueError("max_modes must be an integer from 3 to 100")
+        if fusion_depth is None:
+            # A product of k+1 matrices needs at least k+2 modes.
+            fusion_depth = max_modes - 2
         if not isinstance(fusion_depth, int) or fusion_depth < 1:
             raise ValueError("fusion_depth must be a positive integer")
         if max_circuits is not None and (not isinstance(max_circuits, int) or max_circuits < 1):
@@ -224,8 +229,10 @@ class OpticalEngine:
 
     def einsum(self, equation: str, *operands):
         arrays = [np.asarray(a) for a in operands]
-        if simple_chain(equation, arrays):
-            return self.chain(arrays)
+        chain = plan_chain(equation, arrays)
+        if chain is not None:
+            result = self.chain(chain.matrices)
+            return result.T if chain.transpose_output else result
         for positions, expr in steps(equation, arrays):
             args = [arrays.pop(i) for i in positions]
             if len(args) == 2:

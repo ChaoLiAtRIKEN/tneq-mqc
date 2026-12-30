@@ -30,7 +30,7 @@ The first four rows include the error of fitting the image with two cores. The l
 
 The two endpoints use one mode each. Twelve groups of eight intermediate modes bring the total to 98. Each of the eleven dense matrix blocks uses 64 controlled-Z couplings and the two vectors add eight each, for 720 in total. The diagram shows the logical coefficients before gate rescaling. Brighter, thicker lines indicate larger magnitudes.
 
-The default fusion depth is eight. To fit all 12 products into one circuit, set the depth explicitly. This code checks the ideal optical calculation from the same inputs.
+The recorded run used an explicit depth of 12 with version 0.3.0. The current planner fits all 12 products in one circuit automatically. This code checks the ideal optical calculation from the same inputs.
 
 ```python
 import numpy as np

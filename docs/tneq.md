@@ -31,6 +31,17 @@ Importing the plugin registers a `ContractionStrategy` under `mqc`. Each call ob
 
 The output is a `TNTensor` on the first input device. The PyTorch adapter moves operands to host memory for compilation and simulation. GPU transfers synchronize execution. A product of very small scale factors can underflow in TNEQ's flat equation assembly. For long MPS chains prefer `as_mps` and `log_probability`. Use `torch.no_grad()` with trainable tensors. Calling the plugin while autograd tracks inputs raises an inference-only error.
 
+## Automatic chain fusion
+
+With the optional dependencies above, run `python examples/tneq_chains.py`. The [example](../examples/tneq_chains.py) builds both networks as TNEQ graphs and calls `EngineCommon(backend=backend, strategy="mqc").contract(net)` on the ideal simulator. It checks each result against an independent reference and verifies that each graph used one circuit with no fallback.
+
+- **Orthogonal matrices.** Two length-eight vectors enclose eleven real 8 × 8 matrices. The 12 products need 98 modes and give approximately −1.15480716 with seed 42.
+- **Open Ising chain.** At zero field and βJ = 2, each of the 49 bonds has a 2 × 2 transfer matrix with diagonal 1 and off-diagonal exp(−4). The common Boltzmann factor cancels in the correlation. For the endpoint weight matrix M, subtract the sum of the off-diagonal entries from the trace and divide by the sum of all entries. The result is tanh(2) raised to the 49th power, about 0.16610530. All 48 products fit in 100 modes. This example demonstrates ideal simulation.
+
+For an open chain of rank-two tensors, the planner follows shared indices even if TNEQ changes operand order or reverses the two output indices. It transposes individual matrices as needed, then returns axes in the requested order. Represent boundary vectors as matrices of shape (1, d) and (d, 1). Loops, branches, batch indices and broadcast bonds use the general contraction planner.
+
+By default, the available modes determine the fusion depth. Set `OpticalEngine(fusion_depth=8)` to keep the earlier cap or choose a smaller value to limit optical depth. A 51-spin chain with the same encoding requires two circuits. Check `optical.stats.circuits` and `optical.stats.max_fused_products` after a trial with fresh engine statistics. The `max_circuits` option limits each individual matrix multiplication, so it cannot guarantee a single circuit for the entire network.
+
 ## Load a trained Born machine
 
 Use the original graph, physical dimension, input preparation and a compatible dtype. This example loads the `tn` weights saved by TNEQ's MPS training scripts. For the bundled random demonstration, omit the `load_cores` line.

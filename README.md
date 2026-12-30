@@ -110,7 +110,7 @@ Swap `1` and `2` in the row selection to draw a 2.
 
 ![Logical coupling map for the chain. Two endpoint modes flank twelve groups of eight modes. The NumPy result is −1.154807 and the mean of four hardware runs is −1.155179.](docs/figures/matrix-chain.png)
 
-[Run the chain in the simulator](docs/experiments.md#one-circuit-for-a-matrix-chain) with `OpticalEngine(fusion_depth=12, max_circuits=1)`. The default fusion depth is eight.
+[Run the chain in the simulator](docs/experiments.md#one-circuit-for-a-matrix-chain). The planner now fuses as many consecutive products as the mode budget allows. Set `fusion_depth=8` to retain the 0.3.0 depth limit.
 
 ### Do more shots help?
 
@@ -175,6 +175,8 @@ print(result.tensor * result.scale)
 ```
 
 This runs locally by default. The `mqc` strategy supports inference only. Use `torch.no_grad()` for trainable weights. [Load a checkpoint](examples/tneq_inference.py).
+
+[Try the TNEQ chain examples](docs/tneq.md#automatic-chain-fusion) to contract eleven orthogonal matrices between two vectors and compute a 50-spin Ising correlation. Each example fits in one optical circuit.
 
 ## Connect to MQC3
 

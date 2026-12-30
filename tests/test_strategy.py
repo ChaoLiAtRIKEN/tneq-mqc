@@ -265,3 +265,43 @@ def test_strategy_depends_on_homodyne_correlations(backend, optical):
     with mqc.use_engine(mqc.OpticalEngine(executor=Uncorrelated())) as altered:
         assert effective(engine.contract(combined)).item() == pytest.approx(0.0)
         assert altered.stats.circuits > 0
+
+
+@pytest.mark.parametrize(
+    "widths,options,circuits,peak,fused",
+    [
+        ([1] + [8] * 12 + [1], {}, 1, 98, 12),
+        ([2] * 50, {}, 1, 100, 48),
+        ([2] * 51, {}, 2, 100, 48),
+        ([2] * 50, {"fusion_depth": 8}, 6, 20, 8),
+    ],
+)
+def test_native_matrix_chain_fusion(widths, options, circuits, peak, fused):
+    from string import ascii_lowercase, ascii_uppercase
+
+    # TNEQ sorts core names and output symbols independently of graph order.
+    names = (ascii_uppercase + ascii_lowercase)[: len(widths) - 1]
+    graph = f"-{widths[0]}-" + "".join(
+        f"{name}-{width}-" for name, width in zip(names, widths[1:], strict=True)
+    )
+    backend = tq.BackendFactory.create_backend("pytorch", device="cpu", dtype="float64")
+    net = tq.QCTN(graph, backend=backend)
+    rng = np.random.default_rng(42)
+    arrays = []
+    for name, left, right in zip(names, widths[:-1], widths[1:], strict=True):
+        if left == right == 2:
+            matrix = np.array([[1.0, np.exp(-4)], [np.exp(-4), 1.0]])
+        else:
+            matrix = rng.normal(size=(left, right)) / np.sqrt(left)
+        arrays.append(matrix)
+        net.cores_weights[name] = tq.TNTensor(torch.tensor(matrix))
+
+    optical = mqc.OpticalEngine(**options)
+    with torch.no_grad(), mqc.use_engine(optical):
+        result = tq.EngineCommon(backend=backend, strategy="mqc").contract(net)
+    np.testing.assert_allclose(effective(result).numpy(), np.linalg.multi_dot(arrays), atol=1e-12)
+    assert net._compiled_strategy_mqc["strategy_name"] == "mqc"
+    stats = optical.stats
+    assert (stats.circuits, stats.peak_modes, stats.max_fused_products) == (circuits, peak, fused)
+    assert stats.optical_products == len(arrays) - 1
+    assert stats.classical_fallbacks == 0

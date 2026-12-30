@@ -1,6 +1,6 @@
 """Binary einsum lowering and deterministic mode allocation."""
 
-import itertools
+from collections import defaultdict
 from dataclasses import dataclass
 from math import prod
 
@@ -74,18 +74,55 @@ def steps(equation, arrays):
     return [(slots, expr) for slots, _, expr, _, _ in path]
 
 
-def simple_chain(equation, arrays):
-    """Recognize consecutive rank-two products without traces or hyperedges."""
-    terms, arrow, out = equation.replace(" ", "").partition("->")
-    terms = terms.split(",")
-    if not arrow or len(terms) != len(arrays) or len(terms) < 3:
-        return False
-    if any(len(term) != 2 or a.ndim != 2 for term, a in zip(terms, arrays)):
-        return False
-    links = terms[0][0] + "".join(t[1] for t in terms)
-    return (
-        len(set(links)) == len(links)
-        and out == links[0] + links[-1]
-        and all(t == links[i : i + 2] for i, t in enumerate(terms))
-        and all(a.shape[1] == b.shape[0] for a, b in itertools.pairwise(arrays))
-    )
+@dataclass(frozen=True)
+class ChainPlan:
+    matrices: list[np.ndarray]
+    transpose_output: bool
+
+
+def plan_chain(equation: str, arrays: list[np.ndarray]) -> ChainPlan | None:
+    """Follow a single open matrix path, independent of input and output order.
+
+    Each index is a vertex and each matrix an edge. Only the requested open
+    indices may have degree one. Anything else stays on the general einsum path.
+    """
+    if len(arrays) < 3:
+        return None
+    lhs, arrow, out = equation.replace(" ", "").partition("->")
+    terms = lhs.split(",")
+    if not arrow or len(out) != 2 or out[0] == out[1] or len(terms) != len(arrays):
+        return None
+
+    incident = defaultdict(list)
+    for i, (term, matrix) in enumerate(zip(terms, arrays)):
+        if len(term) != 2 or term[0] == term[1] or matrix.ndim != 2 or not matrix.size:
+            return None
+        for axis, label in enumerate(term):
+            incident[label].append((i, axis))
+
+    if any(len(incident[label]) != 1 for label in out):
+        return None
+    if any(len(edges) != 2 for label, edges in incident.items() if label not in out):
+        return None
+
+    # Prefer the original row-to-column direction even when TNEQ sorts the
+    # output axes in reverse. This preserves the calibrated physical layout.
+    start, end = out
+    if incident[start][0][1] == 1 and incident[end][0][1] == 0:
+        start, end = end, start
+
+    ordered = []
+    previous = None
+    label = start
+    while label != end:
+        edges = incident[label]
+        i, axis = edges[-1] if edges[0][0] == previous else edges[0]
+        matrix = arrays[i] if axis == 0 else arrays[i].T
+        if ordered and ordered[-1].shape[1] != matrix.shape[0]:
+            return None  # Broadcast bonds require the general lowering.
+        ordered.append(matrix)
+        previous, label = i, terms[i][1 - axis]
+
+    if len(ordered) != len(arrays):
+        return None  # A disconnected cycle also satisfies the degree test.
+    return ChainPlan(ordered, start != out[0])

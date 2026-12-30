@@ -77,4 +77,5 @@ jobs:
         run: |
           export PYTHONPATH="$PWD/.deps/tneq-qc"
           python examples/tneq_inference.py
+          python examples/tneq_chains.py
           python -m pytest -q

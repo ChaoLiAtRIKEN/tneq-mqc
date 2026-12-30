@@ -198,3 +198,45 @@ def test_validation():
         homodyne_map(CircuitRepr("empty"))
     with pytest.raises(ValueError):
         decode(compile_chain([np.eye(2)] * 2), np.zeros((2, 2)))
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.complex128])
+@pytest.mark.parametrize(
+    "equation,permutation,transposes",
+    [
+        ("ab,bc,cd->da", (0, 1, 2), (False, False, False)),
+        ("cd,ab,bc->ad", (2, 0, 1), (False, False, False)),
+        ("cb,dc,ab->da", (1, 2, 0), (True, True, False)),
+        ("ba,dc,cb->ad", (0, 2, 1), (True, True, True)),
+    ],
+)
+def test_chain_views_and_output_order(dtype, equation, permutation, transposes):
+    # Rectangular complex inputs distinguish transpose from conjugate transpose
+    # and expose accidental reversal of the output axes.
+    base = matrices([(2, 3), (3, 4), (4, 5)], dtype)
+    inputs = [base[i].T if trans else base[i] for i, trans in zip(permutation, transposes)]
+    engine = OpticalEngine()
+    actual = engine.einsum(equation, *inputs)
+    np.testing.assert_allclose(actual, np.einsum(equation, *inputs), atol=1e-12)
+    assert engine.stats.circuits == 1
+    assert engine.stats.max_fused_products == 2
+
+
+@pytest.mark.parametrize(
+    "equation,shapes",
+    [
+        ("ab,bc,ca->", [(2, 2)] * 3),  # closed loop
+        ("ab,cd,dc->ab", [(2, 2)] * 3),  # disconnected loop
+        ("ab,bc,bd->ad", [(2, 2)] * 3),  # hyperedge and reduction
+        ("aa,ab,bc->ac", [(2, 2)] * 3),  # diagonal
+        ("ab,bc,cd->ad", [(2, 1), (3, 2), (2, 2)]),  # broadcast bond
+        ("bij,bjk,bkl->bil", [(2, 2, 2)] * 3),  # batch
+    ],
+)
+def test_non_chain_uses_general_planner(equation, shapes):
+    from tneq_mqc.planner import plan_chain
+
+    arrays = matrices(shapes, np.float64)
+    assert plan_chain(equation, arrays) is None
+    result = OpticalEngine().einsum(equation, *arrays)
+    np.testing.assert_allclose(result, np.einsum(equation, *arrays), atol=1e-12)
