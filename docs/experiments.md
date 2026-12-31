@@ -1,8 +1,8 @@
 # Experiments behind the README
 
-The [README](../README.md) shows recorded MQC3 measurements for MNIST reconstruction, the matrix chain, the shot budget, digit classification and Ising chains. The Ising runs used the TNEQ integration with automatic chain fusion. The earlier demonstrations used TNEQ-MQC 0.3.0. All used MQC3 1.0.0. Each hardware run used 8,192 shots, one optical graph and no fallback to classical matrix multiplication. Host code prepared inputs and decoded the measured correlations.
+The [README](../README.md) shows recorded MQC3 measurements for MNIST reconstruction, the matrix chain, the shot budget, digit classification, Born machine inference and Ising chains. The Ising and Born machine experiments used the TNEQ integration. The earlier demonstrations used TNEQ-MQC 0.3.0. All used MQC3 1.0.0. Each hardware graph ran with 8,192 shots and no fallback to classical matrix multiplication. Host code prepared inputs and decoded the measured correlations.
 
-The hardware demonstrations used different inputs or runs from the [20-output validation campaign](qpu.md). The [Born samples](#born-machine-samples) use ideal simulation. The [Ising section](#ising-correlations) separates device measurements from the ideal reference. Follow the [TNEQ setup](../README.md#use-a-tneq-model) to run the TNEQ examples offline. No device credentials or raw shots are included.
+The hardware demonstrations used different inputs or runs from the [20-output validation campaign](qpu.md). For the Born machine, distinguish [generation from scratch](#born-machine-samples) in ideal simulation from [single-step predictions](#born-machine-conditional-probabilities) and [conditional generation](#conditional-digit-completion) on MQC3. Follow the [TNEQ setup](../README.md#use-a-tneq-model) to run the TNEQ examples offline. No device credentials or raw shots are included.
 
 ## Image reconstruction
 
@@ -97,9 +97,66 @@ Each 4 × 4 patch yields a matrix. The four matrices have widths 1, 4, 4, 4 and 
 
 ## Born machine samples
 
+The digit examples use E. Alpaydin and C. Kaynak’s [Optical Recognition of Handwritten Digits](https://doi.org/10.24432/C50P49) (UCI Machine Learning Repository, 1998), distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We selected 3s and 5s from the scikit-learn copy, binarized the images for the Born experiments and masked the lower halves for completion.
+
 Run `python examples/04_applications/born_digit_generation.py --output generated.npy` with a new output path. The [script](../examples/04_applications/born_digit_generation.py) thresholds the training images at 8 on the original 0–16 intensity scale. It fits a binary matrix product state with bond dimension 8, then groups consecutive pixels in pairs. Each pair is a site with four possible outcomes.
 
 The [gallery](../README.md#generate-32-images-with-a-born-machine) shows the entire batch from seed 42, ordered left to right across each row. The ideal simulator used 32 circuits in sequence, peaking at 72 modes. The CPU draws the next pair of pixels for each of the 32 samples after every contraction. The saved array has shape `(32, 8, 8)`. Retraining with different library versions can change individual draws.
+
+## Born machine conditional probabilities
+
+**Experiment A** · [96 distributions](../benchmarks/born_conditionals.csv) · [Offline verification](../benchmarks/verify_born.py)
+
+Can one circuit predict the next two pixels for 32 inputs? We selected 16 held-out 3s and 16 held-out 5s from the [digit split](#digit-classification). For each image, we supplied the true pixels before site 7, 18 or 26. Each site starts from its own observed prefix. No prediction from one circuit enters the next.
+
+![Conditional probabilities on MQC3 versus the classical model at sites 7, 18 and 26, with total variation distance by input.](figures/born-conditionals.png)
+
+We used the same trained, paired MPS as in Experiment B. Sites are numbered from 1 in row-major order. For each site, one 72-mode circuit contracted 32 prefix vectors with the site's tensor. The CPU normalized the squared amplitudes into probabilities for `00`, `01`, `10` and `11`. The three circuits used **24,576 shots** in total.
+
+We measured total variation (TV) distance as half the sum of the four absolute probability differences. The mean TV was **0.0300** at site 7, **0.0242** at site 18 and **0.0282** at site 26. The most likely pair matched the classical prediction for **92 of 96** inputs. The overall mean of **0.02746** weights all rows equally. The 32 images have only 15 distinct prefixes at site 7.
+
+## Conditional digit completion
+
+**Experiment B** · [All draws](../benchmarks/born_completions.csv) · [Step probabilities](../benchmarks/born_steps.csv) · [Simulation code](../examples/04_applications/born_digit_generation.py)
+
+How do predictions change when a model must continue its own strokes? We gave the model only the top four rows of eight held-out 8 × 8 digits. Each input started four paths. The original bottom rows stayed hidden throughout generation.
+
+![Every digit completion. Blue is the exact classical model, teal a finite-shot simulation and orange the hardware run. The last column shows the withheld originals.](figures/born-comparison.png)
+
+### What runs in parallel?
+
+At each step the CPU stacks the 32 current states as rows of one matrix. TNEQ sends one contraction to MQC3 through `OpticalEngine` and `HardwareExecutor`. For the first 14 steps, the product is `(32, 8) @ (8, 32)` and fits in 72 modes. The last two steps use 56 and 40 modes. The host draws one pair per row from the measured probabilities and normalizes its measured branch for the next step.
+
+One graph advances all 32 images by two pixels. The next graph depends on those results. **16 sequential graphs × 8,192 shots = 131,072 shots** for all 32 completions. Paths within a step share the same measurement batch. These counts alone do not establish a speedup or equal precision relative to separate runs.
+
+### How close were the samples?
+
+All three methods used the same random number for each path and step, then followed their own sampled histories. We counted differences only in the 32 generated pixels per draw. This compares paired samples. A plausible ending can differ from the original.
+
+| Paired methods | Different pixels out of 1,024 | Pixel agreement | Identical lower halves |
+|---|---:|---:|---:|
+| MQC3 and classical | 48 | 95.31% | 15/32 |
+| Finite-shot simulation and classical | 17 | 98.34% | 24/32 |
+| MQC3 and finite-shot simulation | 53 | 94.82% | 13/32 |
+
+Seven inputs produced four distinct endings on MQC3. For 5B, draws 2 and 4 coincided. We kept every draw, including repeated patterns and disconnected strokes.
+
+![Mean conditional TV by generation step and differing pixels in each paired sample. The largest mean hardware TV occurred at step 15.](figures/born-errors.png)
+
+For each method we recomputed the exact MPS distribution given the pixels **that method had actually drawn**. Mean TV over 512 distributions was **0.04994 on MQC3** and **0.01728 in finite-shot simulation**. This includes the effect of carrying the estimated state from step to step. Experiment A instead begins each site with observed pixels. Each experiment used one acquisition per step.
+
+For example, 3A draw 1 had identical pixels across methods through step 14. At step 15, MQC3 assigned 6.54% probability to `00`, compared with 0.13% classically. The shared random number 0.0545 selected `00` on MQC3 and `10` classically. The resulting images differ by one pixel.
+
+### Reproduce the comparisons
+
+Run `python benchmarks/verify_born.py` from the checkout with NumPy. It checks Experiment A and replays the choices for Experiment B from decoded probabilities. See the [CSV fields and limits](../benchmarks/README.md#recorded-born-machine-experiments).
+
+For a fresh simulation, follow the [application setup](../examples/README.md#04-applications). Both input sets use a fresh NumPy `default_rng(42)` to select held-out images without replacement, first 3s and then 5s. In Experiment B we chose four per class, used a separate seed 42 stream for the paired draws and seed 1042 for measurement noise. The simulations retrain the model locally by default. Exact draws can change across library versions.
+
+```bash
+python examples/04_applications/born_digit_generation.py --complete --output ideal.npy
+python examples/04_applications/born_digit_generation.py --complete --shots 8192 --output finite.npy
+```
 
 ## Ising correlations
 
@@ -169,6 +226,6 @@ The following are proposed measurements. The application commands simulate these
 
 1. **Four transfer matrices per chain.** Test the 90-mode preview at the same nine couplings with 8,192 shared shots. Compare the endpoint curve with `tanh(βJ) ** 4` and check the intermediate channels separately. Repeat the three-matrix control to assess run-to-run variation.
 2. **Packed digit classification.** Keep the original weights, image indices and ordering. Try seven scores in one 98-mode graph. If the scores are stable, finish the remaining groups of seven and six. Compare score differences and label changes against both CPU scores and the earlier one-image graphs. Check the six-item layout separately. Three graphs would use 24,576 shots at 8,192 per graph. Wall-clock speed needs a separate measurement.
-3. **Born sampling.** Freeze the model and a batch of prefixes. Check the four conditional probabilities at a few sites against the CPU using total variation distance. A full 32-image batch would need 32 sequential graphs and 262,144 shots at 8,192 per graph if each batch fits. Check these conditional distributions before an end-to-end acquisition.
+3. **Born sampling from scratch.** Extend the [16-step completion](#conditional-digit-completion) to all 32 sites without supplying any pixels. A batch of 32 images would need 32 graphs and 262,144 shots if each step fits. Repeat the experiment with independent measurement batches to estimate variability.
 
 Reuse the [matrix](#shot-budget) and [image](#image-reconstruction) results for comparisons with unchanged inputs and layouts. Repeat them when testing a new calibration, estimating run-to-run variation or investigating a regression. Keep training, tiling checks, ideal comparisons, compilation and saved-output verification offline.

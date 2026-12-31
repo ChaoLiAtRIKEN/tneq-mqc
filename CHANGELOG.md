@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Complete eight handwritten digits with four draws each using `born_digit_generation.py --complete`. [Compare the 32 results](docs/experiments.md#conditional-digit-completion) and replay the recorded MQC3 sampling decisions offline.
+
 - Add [parallel Ising chains](docs/experiments.md#ising-correlations) to the application gallery. Preview nine chains in one graph and score three recorded MQC3 runs offline.
 
 - Organize [examples](examples/README.md) by topic. Split the chain and image demos into separate commands, add offline plots and make live submission an explicit opt-in. The [migration guide](examples/README.md#moving-from-the-flat-layout) maps old paths to their replacements.

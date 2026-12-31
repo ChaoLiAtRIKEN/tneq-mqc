@@ -75,11 +75,14 @@ Install the additional dependencies after the TNEQ setup above. Both 8 × 8 exam
 python -m pip install -e '.[applications]'
 python examples/04_applications/digit_classification.py
 python examples/04_applications/born_digit_generation.py --output generated.npy
+python examples/04_applications/born_digit_generation.py --complete --shots 8192
 ```
 
 - [Classification](../examples/04_applications/digit_classification.py) divides each image into four patches. The CPU maps the patches to four matrices. A single batched QCTN evaluates the 92 scores. Positive scores and ties predict 5. Each sample takes 14 modes. See [hardware packing](hardware.md#batching-and-budgets) for an experimental layout that packs up to seven of these samples into one graph.
 - [Generation](../examples/04_applications/born_digit_generation.py) trains a binary MPS using TNEQ graphs for amplitudes and normalization. The host groups pairs of pixels into 32 four-level sites. Sampling 32 images together takes 32 sequential optical steps with a peak of 72 modes. The output array has shape `(32, 8, 8)`. Choose a new file name for each run. Pass `--checkpoint paired.npz` to reuse compatible weights saved with `MPSBorn.save`.
 - [Reconstruction](../examples/04_applications/mnist_reconstruction.py) uses one 28 × 28 image supplied as `python examples/04_applications/mnist_reconstruction.py --mnist image.npy`. The script normalizes it to unit Frobenius norm and fits two cores joined by an eight-dimensional bond. The optical contraction uses 49 + 8 + 16 modes. Compare the normalized result against the classical strategy before restoring the input norm.
+
+With `--complete`, the CPU contracts the observed top halves with the first 16 sites of the right-canonical MPS. It repeats each of eight states four times. At each remaining site the example calls `contract_chain([state, core.reshape(len(core), -1)], engine=engine)` once. A typical product has shape `(32, 8) @ (8, 32)`. Reshaping the result to `(32, 4, 8)` exposes the four pixel pairs on each path. The CPU sums squared amplitudes over the last axis, samples each row and normalizes the selected states for the next step. [Inspect all 16 steps on MQC3](experiments.md#conditional-digit-completion).
 
 ## Batched Born sampling
 

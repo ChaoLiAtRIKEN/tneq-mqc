@@ -170,6 +170,26 @@ The CPU maps four patches of each 8 × 8 image to four matrices. One 14-mode cir
 
 Run `python examples/04_applications/digit_classification.py` to train on scikit-learn’s digits and evaluate the full test split. The ideal simulator got **89 of 92** right.
 
+### Complete handwritten digits in parallel
+
+**Hardware** · [Born machine example](examples/04_applications/born_digit_generation.py) · [Compare all 96 images](docs/experiments.md#conditional-digit-completion) · [Check the results offline](benchmarks/README.md#recorded-born-machine-experiments)
+
+Give a Born machine the top half of a handwritten digit. How many ways can it finish the stroke? We hid the bottom four rows of eight test images and sampled four endings for each. Orange pixels show what the model generated.
+
+![Eight inputs, all four MQC3 draws per input and the withheld originals. Seven inputs produced four distinct lower halves. On 5B, draws two and four matched.](docs/figures/born-completion.png)
+
+**One circuit advanced all 32 samples by two pixels.** The CPU drew a pixel pair for each sample from the measured probabilities and fed the selected states into the next circuit. Completing all 32 images took **16 sequential circuits** at 8,192 shots each.
+
+Using matched random numbers, MQC3 and the classical model agreed on **95.31% of generated pixels**. Seven inputs produced four distinct endings. For 5B, draws 2 and 4 coincided. [See how the probabilities changed at each step](docs/experiments.md#conditional-digit-completion).
+
+```bash
+# Check the published probabilities and replay the draws with NumPy alone.
+python benchmarks/verify_born.py
+
+# After TNEQ and applications setup, simulate the same task locally.
+python examples/04_applications/born_digit_generation.py --complete --shots 8192
+```
+
 ### Generate 32 images with a Born machine
 
 **Ideal simulation** · [Source](examples/04_applications/born_digit_generation.py) · [How batched sampling works](docs/tneq.md#batched-born-sampling)
@@ -189,6 +209,7 @@ python examples/04_applications/born_digit_generation.py --output generated.npy
 - **33 × 33 matrix multiplication.** One run produced 1,089 entries with **13.16% relative error** against NumPy at 8,192 shots. This is the largest real square pair that fits in the current layout.
 - **98-dimensional inner product.** Two length-98 real vectors use all 100 modes and produce one scalar. The first run had **2.66% relative error**.
 - **Four products in parallel.** MQC3 multiplied four different 3 × 3 matrices by the same matrix in one set of 8,192 shots. The batch had **3.60% relative error**. [Preview packing offline](examples/02_optical_computing/batch_parallelism.py).
+- **32 conditional distributions.** One 72-mode circuit evaluated four candidate pixel pairs for each of 32 inputs. Across three sites, the mean total variation distance to the classical model was **0.0275**. [Inspect the fixed-prefix experiment](docs/experiments.md#born-machine-conditional-probabilities).
 
 ### Do more shots help?
 

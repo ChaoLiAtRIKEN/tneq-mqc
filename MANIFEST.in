@@ -4,7 +4,10 @@ include docs/figures/mnist-reconstruction.png docs/figures/matrix-chain.png docs
 include docs/figures/tneq-mqc.svg docs/figures/architecture.svg docs/figures/mnist-graph.png
 include docs/figures/digit-classification.png docs/figures/born-samples.png docs/figures/ising-correlation.png
 include docs/figures/ising-parallel.png docs/figures/ising-distance.png
+include docs/figures/born-conditionals.png docs/figures/born-completion.png
+include docs/figures/born-comparison.png docs/figures/born-errors.png
 include benchmarks/ising_correlations.csv
+include benchmarks/born_conditionals.csv benchmarks/born_completions.csv benchmarks/born_steps.csv
 recursive-include examples *.py *.md
 recursive-include tests *.py
 recursive-include benchmarks *.py *.sh *.md

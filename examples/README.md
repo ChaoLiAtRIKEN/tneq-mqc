@@ -69,6 +69,21 @@ python examples/04_applications/digit_classification.py --save-dir runs/gallery
 python examples/04_applications/born_digit_generation.py --output generated.npy --save-dir runs/gallery
 ```
 
+### Complete handwritten digits
+
+The [Born machine example](04_applications/born_digit_generation.py) can keep the top four rows of eight held-out images fixed and draw four lower halves per input. The 32 paths share one contraction at each of 16 steps. Each path uses its own previous draw.
+
+```bash
+# Recompute both recorded experiments with NumPy alone.
+python benchmarks/verify_born.py
+
+# Train locally and run ideal or finite-shot simulation.
+python examples/04_applications/born_digit_generation.py --complete --output completed.npy
+python examples/04_applications/born_digit_generation.py --complete --shots 8192 --save-dir runs/completion
+```
+
+The output has shape `(32, 8, 8)`. Reshape it to `(8, 4, 8, 8)` to group the four draws for each input. The input selection is fixed. Use `--seed` to change the sampling streams. The `--samples` option applies only to generation from scratch. [Compare the recorded MQC3 results with both references](../docs/experiments.md#conditional-digit-completion).
+
 ### Ising correlations
 
 [Run the example](04_applications/ising_1d.py) in three ways. All commands stay offline.

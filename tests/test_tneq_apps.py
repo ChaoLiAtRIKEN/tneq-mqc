@@ -67,6 +67,22 @@ def test_born_output_and_checkpoint_validation(application):
     assert optical.stats.circuits == 32
 
 
+def test_born_completion_conditions_on_the_top_half(application):
+    demo = application("born_digit_generation")
+    # This MPS has only two strings in its support, all zeros and all ones.
+    core = np.zeros((2, 4, 2))
+    core[0, 0, 0] = core[1, 3, 1] = 1
+    cores = [core.sum(axis=0, keepdims=True)] + [core] * 30 + [core.sum(axis=2, keepdims=True)]
+    tops = np.broadcast_to((np.arange(8) % 2)[:, None, None], (8, 4, 8))
+    optical = OpticalEngine(max_circuits=1)
+    images = demo.complete(cores, tops, engine=optical)
+    expected = np.repeat(np.concatenate([tops, tops], axis=1), 4, axis=0)
+    np.testing.assert_array_equal(images, expected)
+    assert optical.stats.circuits == 16 and optical.stats.classical_fallbacks == 0
+    with pytest.raises(ValueError, match="top halves"):
+        demo.complete(cores, expected[::4])
+
+
 @pytest.mark.parametrize("distance, modes", [(3, 72), (4, 90)])
 def test_parallel_ising_matches_packed_graph(application, monkeypatch, distance, modes):
     from test_calibrated_physics import graph_samples

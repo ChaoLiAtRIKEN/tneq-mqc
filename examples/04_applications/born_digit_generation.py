@@ -1,4 +1,4 @@
-"""Train or load an MPS for 3s and 5s and simulate optical sampling of binary images."""
+"""Simulate a Born machine that draws 3s and 5s or completes their missing bottom rows."""
 
 import argparse
 import sys
@@ -10,7 +10,7 @@ import torch
 from tneq_qc import QCTN, BackendFactory, EngineCommon, TNTensor
 
 from tneq_mqc import FiniteShotSimulator, MPSBorn, OpticalEngine
-from tneq_mqc.tneq import born_machine_from_mps, sample_discrete
+from tneq_mqc.tneq import as_mps, born_machine_from_mps, contract_chain, sample_discrete
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -82,34 +82,88 @@ def fit_born(images, rank=8, steps=20):
     ]
 
 
-def generate(cores, *, engine=None, count=32, seed=42):
-    """Sample 32 four-level sites and unpack each outcome into two pixels."""
+def _paired_model(cores):
     if len(cores) != 32 or any(core.ndim != 3 or core.shape[1] != 4 for core in cores):
         raise ValueError("Expected a paired checkpoint with 32 four-level sites")
-    model = born_machine_from_mps(cores)
-    codes = sample_discrete(model, count, seed=seed, engine=engine)
+    return born_machine_from_mps(cores)
+
+
+def generate(cores, *, engine=None, count=32, seed=42):
+    """Sample 32 four-level sites and unpack each outcome into two pixels."""
+    codes = sample_discrete(_paired_model(cores), count, seed=seed, engine=engine)
     return np.stack([codes // 2, codes % 2], axis=-1).reshape(count, 8, 8)
+
+
+def completion_inputs(images, labels):
+    """Freeze four held-out inputs per digit, independently of the sampling seed."""
+    rng = np.random.default_rng(42)
+    groups = [rng.choice(np.flatnonzero(labels == d), 4, replace=False) for d in (3, 5)]
+    return (images[np.concatenate(groups), :4] >= 8).astype(int)
+
+
+def _unit(rows):
+    norms = np.linalg.norm(rows, axis=1, keepdims=True)
+    if not np.isfinite(norms).all() or np.any(norms == 0):
+        raise ValueError("Cannot condition on a zero or nonfinite prefix")
+    return rows / norms
+
+
+def complete(cores, tops, *, engine=None, seed=42):
+    """Draw four lower halves per binary 4 x 8 input, in input-major order."""
+    tops = np.asarray(tops)
+    if tops.shape != (8, 4, 8) or not np.isin(tops, [0, 1]).all():
+        raise ValueError("Expected eight binary 4 x 8 top halves")
+    sites = as_mps(_paired_model(cores)).canonical
+    # Only the 16 observed pixel pairs enter the initial state.
+    known = tops.astype(int).reshape(8, 16, 2) @ [2, 1]
+    state = np.ones((8, 1))
+    for core, values in zip(sites[:16], known.T, strict=True):
+        state = _unit(np.einsum("bi,bij->bj", state, core.transpose(1, 0, 2)[values]))
+
+    rng = np.random.default_rng(seed)
+    state = np.repeat(state, 4, axis=0)
+    pixels = np.empty((32, 8, 8), dtype=int)
+    pixels[:, :4] = np.repeat(tops, 4, axis=0)
+    for j, core in enumerate(sites[16:]):
+        # One optical product advances all 32 paths and keeps all four outcomes open.
+        amplitudes = contract_chain([state, core.reshape(len(core), -1)], engine=engine)
+        block = amplitudes.reshape(32, 4, -1)
+        cdf = np.cumsum(np.sum(np.abs(block) ** 2, axis=2), axis=1)
+        threshold = rng.random((32, 1)) * cdf[:, -1:]
+        choice = np.minimum((cdf <= threshold).sum(axis=1), 3)
+        state = _unit(block[np.arange(32), choice])
+        pixels.reshape(32, 32, 2)[:, 16 + j] = np.stack(divmod(choice, 2), axis=1)
+    return pixels
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, help="Load a paired 32-site MPSBorn .npz")
-    parser.add_argument("--samples", type=int, default=32, help="Number of images (default: 32)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--samples", type=int, default=32, help="Number of images (default: 32)")
+    mode.add_argument("--complete", action="store_true", help="Complete 8 top halves 4 times each")
     parser.add_argument("--output", type=Path, help="Save samples to a new .npy file")
     args = simulation_args(parser)
     if args.samples < 1:
         parser.error("--samples must be positive")
     torch.set_num_threads(1)
+    if not args.checkpoint or args.complete:
+        (images, _), (test, labels) = digits()
     if args.checkpoint:
         cores = MPSBorn.load(args.checkpoint).cores
     else:
-        (images, _), _ = digits()
         cores = fit_born(images)
 
     # Use distinct random streams for simulated measurements and drawing digit pixels.
     simulator = FiniteShotSimulator(args.shots, seed=args.seed + 1000) if args.shots else None
-    engine = OpticalEngine(simulator)
-    draws = generate(cores, engine=engine, count=args.samples, seed=args.seed)
+    if args.complete:
+        engine = OpticalEngine(simulator, max_circuits=1, allow_fallback=False)
+        draws = complete(cores, completion_inputs(test, labels), engine=engine, seed=args.seed)
+        title = "Digit completion (four draws per input)"
+    else:
+        engine = OpticalEngine(simulator)
+        draws = generate(cores, engine=engine, count=args.samples, seed=args.seed)
+        title = "Born machine samples"
     print(engine.stats)
     for row in np.hstack(draws[:4]):
         print("".join("██" if pixel else "  " for pixel in row))
@@ -117,7 +171,7 @@ def main():
         with args.output.open("xb") as f:
             np.save(f, draws, allow_pickle=False)
     if args.save_dir:
-        digit_grid(args, __file__, "Born machine samples", draws)
+        digit_grid(args, __file__, title, draws)
 
 
 if __name__ == "__main__":

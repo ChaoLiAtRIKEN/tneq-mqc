@@ -62,6 +62,7 @@ python examples/04_applications/ising_1d.py --curve
 python -m pip install -e '.[applications]'
 python examples/04_applications/digit_classification.py
 python examples/04_applications/born_digit_generation.py --output generated.npy
+python examples/04_applications/born_digit_generation.py --complete --shots 8192
 ```
 
 - [矩阵链](../examples/02_optical_computing/matrix_chain_fusion.py)通过 TNEQ 比较逐次乘法和自动融合，11 个正交矩阵与两端向量的 12 次乘法可以融合到一张光路。[采样误差](../examples/02_optical_computing/shot_scaling.py)对照 33 × 33 矩阵乘法和 98 维内积。
@@ -74,6 +75,16 @@ python examples/04_applications/born_digit_generation.py --output generated.npy
 `04_applications` 下的四个入口的模拟模式都支持 `--shots 8192` 和 `--seed 42`，仅用于本地模拟。使用 `python -m pip install -e '.[plots]'` 安装绘图依赖后，可以加 `--save-dir runs/gallery` 导出 PNG。请为重复运行选择新的输出目录。
 
 两个 8 × 8 示例使用 scikit-learn 自带的手写数字。训练使用 TNEQ 经典策略及 PyTorch 自动微分，推断切换到 `mqc` 策略。一个批次可以包含多张光路，具体数量见 `engine.stats.circuits`。详见[批量融合和采样](tneq.md#automatic-chain-fusion)。
+
+### 用 Born Machine 补全手写数字
+
+![八张手写数字的上半图、每张图的四次真机抽样和留出的原图。橙色表示生成的像素。](figures/born-completion.png)
+
+给定 8 张测试图的上半部分，每张抽样 4 次。每一步，MQC3 用同一张光路和 8,192 shots 为 32 个样本同时计算候选振幅。CPU 根据各自的条件概率抽取两个像素，将选中的状态送入下一步。完成全部下半图共用 16 张连续执行的光路，合计 131,072 shots。7 张输入各得到 4 种不同结果，5B 的第 2 和第 4 次抽样相同。
+
+三种方法使用相同的抽样随机数。真机与经典计算在 1,024 个生成像素中有 48 个不同，一致率为 **95.31%**。该比例衡量配对抽样结果的相似程度，原图下半部分仅供参考。按各自生成的像素前缀重算经典条件概率，真机平均 TV 距离为 0.0499，有限采样模拟为 0.0173。
+
+运行 `python benchmarks/verify_born.py` 仅需 NumPy，可复核[固定前缀的单步概率](experiments.md#born-machine-conditional-probabilities)和[连续生成的结果](experiments.md#conditional-digit-completion)。上面的 `--complete` 命令在本地重新训练并模拟生成。
 
 ## 连续采样和离散采样
 
