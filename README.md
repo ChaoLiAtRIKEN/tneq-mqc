@@ -192,15 +192,33 @@ python examples/04_applications/born_digit_generation.py --complete --shots 8192
 
 ### Generate 32 images with a Born machine
 
-**Ideal simulation** · [Source](examples/04_applications/born_digit_generation.py) · [How batched sampling works](docs/tneq.md#batched-born-sampling)
+**Hardware · Experiment C** · [Simulation code](examples/04_applications/born_digit_generation.py) · [Measurements and error analysis](docs/experiments.md#born-machine-samples) · [How batched sampling works](docs/tneq.md#batched-born-sampling)
 
-![All 32 binary 8 by 8 samples from the ideal simulator, in draw order. Some resemble a 3 or 5 and some have fragmented strokes.](docs/figures/born-samples.png)
+**What can the model draw from a blank grid?** We trained a Born machine on handwritten 3s and 5s. At generation time it received no pixels or class labels. Here are all 32 samples from MQC3, in draw order.
 
-A matrix product state learns from binary versions of the same 3s and 5s. Each optical step updates all 32 images together. The CPU then draws two pixels per image. The gallery shows every sample in order after **32 sequential steps**. [Reproduce the samples](docs/experiments.md#born-machine-samples).
+![All 32 distinct 8 × 8 images generated from scratch on MQC3. Some strokes are broken or hard to recognize.](docs/figures/born-generation.png)
+
+Each circuit advanced **32 images in parallel**. The CPU sampled two pixels per image from the measured probabilities and passed the selected states to the next circuit. The full batch took **32 sequential circuits × 8,192 shots** (262,144 shots in total).
+
+**Compare the same draw across three methods.** Each triplet shows exact classical sampling in blue, finite-shot simulation in teal and MQC3 in orange. All three produced the same 5 in sample **17**. In sample **29**, the hardware and classical paths diverged at step 7 and ended up 10 pixels apart.
+
+![All 32 triplets in draw order. Each numbered group compares classical sampling, 8,192-shot simulation and MQC3 hardware using matched random numbers.](docs/figures/born-generation-comparison.png)
+
+All 32 hardware images were distinct. A ten-class digit classifier labeled **26 of 32** as a 3 or 5, compared with **31 of 32** in each reference batch. With matched random numbers, hardware and classical samples agreed on **93.99% of pixels**, including the background. [See the step-by-step errors](docs/figures/born-generation-errors.png).
+
+<details>
+<summary><strong>View the original ideal simulation and run both simulations locally</strong></summary>
+
+![The original 32 binary digits in draw order from the ideal optical simulator.](docs/figures/born-samples.png)
+
+After [setting up the application examples](examples/README.md#04-applications), run these commands from the repository root. Both run offline.
 
 ```bash
 python examples/04_applications/born_digit_generation.py --output generated.npy
+python examples/04_applications/born_digit_generation.py --shots 8192 --output finite.npy
 ```
+
+</details>
 
 ## Hardware experiments
 
