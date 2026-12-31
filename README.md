@@ -2,7 +2,7 @@
 
 **Run tensor contractions with light.** Build a model in [TNEQ](https://github.com/minogame/tneq-qc) or write a NumPy-style `einsum`. TNEQ-MQC can fuse a chain of matrix products into a single optical circuit. Try it on a laptop, then run the same contraction on MQC3 hardware.
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [ASCII graph](#ascii-graph) · [Application gallery](#application-gallery) · [Examples](examples/README.md) · [Hardware](#hardware-experiments) · [中文指南](docs/zh.md)
+[Quick start](#quick-start) · [Architecture](#architecture) · [ASCII graph](#ascii-graph) · [Application gallery](#application-gallery) · [Guess the recording](#which-side-shows-the-real-brain-recording) · [Examples](examples/README.md) · [Hardware](#hardware-experiments) · [中文指南](docs/zh.md)
 
 ![One MNIST 5, its CPU reconstruction and the mean of three QPU reconstructions. Structural similarity to the target is 0.971 for the CPU and 0.958 for the QPU. The final panel shows the absolute difference between the two reconstructions.](docs/figures/mnist-reconstruction.png)
 
@@ -126,7 +126,28 @@ The last line prints `(28, 28) 1 73`. The permutation pairs each 7-dimensional i
 
 ## Application gallery
 
-The **Hardware** sections show recorded MQC3 measurements. After [TNEQ setup](#use-a-tneq-model), you can simulate the examples locally. The Ising `--recorded` command needs only the base package. To [save your own plots](examples/README.md#04-applications), install the `plots` extra and add `--save-dir runs/gallery` to an application command.
+The **Hardware** sections show recorded MQC3 measurements. The MC_Maze animation uses saved results. After [TNEQ setup](#use-a-tneq-model), you can simulate the other examples locally. The Ising `--recorded` command needs only the base package. To [save your own plots](examples/README.md#04-applications), install the `plots` extra and add `--save-dir runs/gallery` to an application command.
+
+### Which side shows the real brain recording?
+
+A monkey steers a cursor around a wall. One side shows 32 neurons recorded during that movement. For the other, we gave a Born machine the speed and direction of the monkey’s hand and used an optical quantum processor to generate neural activity. **Pick A or B.**
+
+![A cursor moves through a maze between two illustrations of the brain. Amber dots mark active neurons in each 50 ms window. The strips below show the history of all 32 neurons.](docs/figures/mc-maze.gif)
+
+Each amber dot marks a neuron that fired at least once in 50 ms. The brain layouts are schematic.
+
+<details>
+<summary><strong>Reveal the answer</strong></summary>
+
+**B is the recording. A was generated with light.** For each 50 ms window we chose a separate sample matching the hand movement. MQC3 contracted the tensors and a CPU sampled the firing pattern.
+
+Which two neurons tended to fire together most? Across the full experiment, **the same pair came first in both sets**. Agreement across all 496 pairs was weak (r = 0.24).
+
+![Neurons 106 and 72 had the highest positive correlation in both sets. The correlation was 0.158 for the model and 0.174 for the recording.](docs/figures/mc-maze-pair.png)
+
+**Hardware** · [How we generated 1,024 patterns](docs/mc-maze.md) · [Compare all 496 pairs](benchmarks/mc_maze_pairs.csv)
+
+</details>
 
 ### Reconstruct an MNIST image
 

@@ -2,7 +2,7 @@
 
 The [README](../README.md) shows recorded MQC3 measurements for MNIST reconstruction, the matrix chain, the shot budget, digit classification, Born machine inference and Ising chains. The Ising and Born machine experiments used the TNEQ integration. The earlier demonstrations used TNEQ-MQC 0.3.0. All used MQC3 1.0.0. Each hardware graph ran with 8,192 shots and no fallback to classical matrix multiplication. Host code prepared inputs and decoded the measured correlations.
 
-The hardware demonstrations used different inputs or runs from the [20-output validation campaign](qpu.md). The three Born machine experiments on MQC3 cover [single-step predictions](#born-machine-conditional-probabilities), [conditional generation](#conditional-digit-completion) and [generation from scratch](#born-machine-samples). Follow the [TNEQ setup](../README.md#use-a-tneq-model) to run the TNEQ examples offline. No device credentials or raw shots are included.
+The hardware demonstrations used different inputs or runs from the [20-output validation campaign](qpu.md). The three digit experiments with the Born machine cover [single-step predictions](#born-machine-conditional-probabilities), [conditional generation](#conditional-digit-completion) and [generation from scratch](#born-machine-samples). A separate [MC_Maze experiment](mc-maze.md) uses hand movement to generate neural activity. Follow the [TNEQ setup](../README.md#use-a-tneq-model) to run the TNEQ examples offline. No device credentials or raw shots are included.
 
 ## Image reconstruction
 
