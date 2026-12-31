@@ -39,8 +39,26 @@ jobs:
         run: |
           python -m ruff check .
           python -m pytest -q
-          for script in examples/0*.py; do python "$script"; done
-          python benchmarks/qpu_verify.py
+      - name: Check the standalone examples without a device
+        run: |
+          python examples/01_getting_started/matrix_multiplication.py
+          python examples/01_getting_started/tensor_contraction.py
+          python examples/02_optical_computing/automatic_tiling.py
+          python examples/02_optical_computing/batch_parallelism.py
+          born=examples/03_born_machine
+          python "$born/mps_forward.py"
+          python "$born/marginal_conditional.py"
+          python "$born/continuous_sampling.py"
+          python "$born/probability.py"
+          python "$born/discrete_sampling.py"
+          python "$born/train_mps.py" "$RUNNER_TEMP/trained.npz"
+          python "$born/probability.py" "$RUNNER_TEMP/trained.npz"
+          python "$born/discrete_sampling.py" "$RUNNER_TEMP/trained.npz"
+          python examples/04_applications/ising_1d.py --recorded
+          python examples/05_hardware/compile_circuit.py
+          python examples/05_hardware/verify_measurements.py
+          python examples/05_hardware/run_qpu.py
+          python benchmarks/quick.py
       - name: Build, audit and test the installed wheel
         if: matrix.python == '3.12'
         run: |
@@ -48,7 +66,7 @@ jobs:
           python tools/audit_release.py dist
           python -m pip install --force-reinstall --no-deps dist/*.whl
           python -m pip check
-          python examples/01_matrix_multiplication.py
+          python examples/01_getting_started/matrix_multiplication.py
           git diff --exit-code
 
   tneq:
@@ -71,13 +89,45 @@ jobs:
       - name: Install the optional dependencies
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.4'
-          python -m pip install -r requirements.txt -e '.[tneq,applications,dev]'
+          python -m pip install -r requirements.txt -e '.[tneq,applications,plots,dev]'
           python -m pip check
       - name: Exercise the native strategy
         run: |
           export PYTHONPATH="$PWD/.deps/tneq-qc"
-          python examples/tneq_inference.py
-          python examples/tneq_chains.py
-          python examples/tneq_images.py
-          python examples/tneq_born_digits.py
+          python examples/01_getting_started/tneq_quickstart.py
+          python examples/01_getting_started/tneq_quickstart.py --born
+          python examples/02_optical_computing/matrix_chain_fusion.py
+          python examples/02_optical_computing/shot_scaling.py
           python -m pytest -q
+      - name: Check the application gallery with local inputs
+        env:
+          MPLBACKEND: Agg
+        run: |
+          export PYTHONPATH="$PWD/.deps/tneq-qc"
+          apps=examples/04_applications
+          out=$(mktemp -d)
+          python -c 'import sys, numpy as np; np.save(sys.argv[1], np.eye(28, k=1))' "$out/image.npy"
+          python "$apps/ising_1d.py" --curve --save-dir "$out"
+          python "$apps/ising_1d.py" --distance 5 --shots 512
+          python "$apps/ising_1d.py" --parallel 3 --save-dir "$out/parallel"
+          python "$apps/ising_1d.py" --parallel 4
+          python "$apps/ising_1d.py" --recorded --save-dir "$out/recorded"
+          python "$apps/mnist_reconstruction.py" --mnist "$out/image.npy" --save-dir "$out"
+          python "$apps/digit_classification.py" --save-dir "$out"
+          python "$apps/born_digit_generation.py" --output "$out/digits.npy" --save-dir "$out"
+          python - "$out" <<'PY'
+          import sys
+          from pathlib import Path
+          import numpy as np
+          from matplotlib.image import imread
+
+          output = Path(sys.argv[1])
+          draws = np.load(output / "digits.npy", allow_pickle=False)
+          assert draws.shape == (32, 8, 8) and np.isin(draws, [0, 1]).all()
+          plots = [output / (p.stem + ".png") for p in Path("examples/04_applications").glob("*.py")]
+          plots.extend(output / mode / "ising_1d.png" for mode in ("parallel", "recorded"))
+          for plot in plots:
+              pixels = imread(plot)
+              assert pixels.size and np.isfinite(pixels).all() and pixels.min() < pixels.max()
+          PY
+          git diff --exit-code

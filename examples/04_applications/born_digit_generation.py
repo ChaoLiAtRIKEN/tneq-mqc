@@ -1,6 +1,7 @@
-"""Train a binary MPS using two classical QCTN graphs, then sample it optically."""
+"""Train or load an MPS for 3s and 5s and simulate optical sampling of binary images."""
 
 import argparse
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -8,13 +9,14 @@ import opt_einsum as oe
 import torch
 from tneq_qc import QCTN, BackendFactory, EngineCommon, TNTensor
 
-from tneq_mqc import MPSBorn, OpticalEngine
+from tneq_mqc import FiniteShotSimulator, MPSBorn, OpticalEngine
 from tneq_mqc.tneq import born_machine_from_mps, sample_discrete
 
-if __package__:
-    from .tneq_images import digits
-else:
-    from tneq_images import digits
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from examples.common.datasets import digits
+from examples.common.visualization import digit_grid, simulation_args
 
 
 def _initial_weights(bits, rank):
@@ -91,23 +93,31 @@ def generate(cores, *, engine=None, count=32, seed=42):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkpoint", type=Path, help="Optional paired 32-site MPSBorn .npz")
-    parser.add_argument("--output", type=Path, help="Write an array of 32 binary images (.npy)")
-    args = parser.parse_args()
+    parser.add_argument("--checkpoint", type=Path, help="Load a paired 32-site MPSBorn .npz")
+    parser.add_argument("--samples", type=int, default=32, help="Number of images (default: 32)")
+    parser.add_argument("--output", type=Path, help="Save samples to a new .npy file")
+    args = simulation_args(parser)
+    if args.samples < 1:
+        parser.error("--samples must be positive")
     torch.set_num_threads(1)
     if args.checkpoint:
         cores = MPSBorn.load(args.checkpoint).cores
     else:
         (images, _), _ = digits()
         cores = fit_born(images)
-    engine = OpticalEngine()
-    draws = generate(cores, engine=engine)
+
+    # Use distinct random streams for simulated measurements and drawing digit pixels.
+    simulator = FiniteShotSimulator(args.shots, seed=args.seed + 1000) if args.shots else None
+    engine = OpticalEngine(simulator)
+    draws = generate(cores, engine=engine, count=args.samples, seed=args.seed)
     print(engine.stats)
     for row in np.hstack(draws[:4]):
         print("".join("██" if pixel else "  " for pixel in row))
     if args.output:
         with args.output.open("xb") as f:
             np.save(f, draws, allow_pickle=False)
+    if args.save_dir:
+        digit_grid(args, __file__, "Born machine samples", draws)
 
 
 if __name__ == "__main__":

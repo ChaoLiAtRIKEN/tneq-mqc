@@ -7,7 +7,7 @@ git clone https://github.com/minogame/tneq-qc.git .deps/tneq-qc
 git -C .deps/tneq-qc checkout 716ddf520a70b265be2a8fccb5d4619c137725b7
 export PYTHONPATH="$PWD/.deps/tneq-qc${PYTHONPATH:+:$PYTHONPATH}"
 python -m pip install -e '.[tneq,dev]'
-python examples/tneq_inference.py
+python examples/01_getting_started/tneq_quickstart.py
 python -m pytest -q tests/test_strategy.py
 ```
 
@@ -33,7 +33,13 @@ The output is a `TNTensor` on the first input device. The PyTorch adapter moves 
 
 ## Automatic chain fusion
 
-The [chain example](../examples/tneq_chains.py) runs four checks on the ideal simulator. Run `python examples/tneq_chains.py`. Each case uses one circuit with no fallback.
+Run these checks from the repository root. Each fused reference case fits in a single circuit with no fallback. The first script also runs the 12 products separately. The second compares ideal results and finite-shot estimates.
+
+```bash
+python examples/02_optical_computing/matrix_chain_fusion.py
+python examples/02_optical_computing/shot_scaling.py
+python examples/04_applications/ising_1d.py
+```
 
 `contract_chain` builds a TNEQ `QCTN`, calls `EngineCommon(...).contract(net)` and returns a NumPy array in row-column order. Pass matrices with shapes `(m, k)` or `(batch, m, k)`. A shared matrix or a size-one batch broadcasts over the other inputs. For an existing QCTN use the strategy directly as shown above.
 
@@ -55,6 +61,7 @@ print(scores.shape, optical.stats)  # (20, 1, 1), 20 circuits, 3 fused products 
 
 - **Orthogonal matrices.** Two length-eight vectors enclose eleven real 8 × 8 matrices. The 12 products need 98 modes and give approximately −1.15480716 with seed 42.
 - **Open Ising chain.** At zero field and βJ = 2, each of the 49 bonds has a 2 × 2 transfer matrix with diagonal 1 and off-diagonal exp(−4). The common Boltzmann factor cancels in the correlation. For the endpoint weight matrix M, subtract the sum of the off-diagonal entries from the trace and divide by the sum of all entries. The result is tanh(2) raised to the 49th power, about 0.16610530. All 48 products fit in 100 modes. This example demonstrates ideal simulation.
+- **Parallel Ising chains.** Run `python examples/04_applications/ising_1d.py --parallel 3`. Each of three layers has shape `(9, 2, 2)`. The first axis selects the coupling. TNEQ preserves that axis and returns nine endpoint matrices. The local simulation runs nine circuits. With a calibrated hardware executor, `pack_batch=True` and one copy, all nine chains fit into one 72-mode graph. [See the measurements and the four-matrix preview](experiments.md#ising-correlations).
 
 For an open chain of rank-two tensors, the planner follows shared indices even if TNEQ changes operand order or reverses the two output indices. It transposes individual matrices as needed, then returns axes in the requested order. Represent boundary vectors as matrices of shape (1, d) and (d, 1). The planner keeps shared batch axes and fuses the products within each sample. Loops, branches and broadcast contraction bonds use the general planner.
 
@@ -62,17 +69,17 @@ By default, the available modes determine the fusion depth. Set `OpticalEngine(f
 
 ## Handwritten digits
 
-Install the additional dependencies after the TNEQ setup above. Both 8 × 8 examples use scikit-learn's local digits dataset and a stratified split of 273 training images and 92 held-out images. The scripts train with the classical TNEQ strategy and PyTorch autograd, then use `mqc` on the ideal simulator for inference.
+Install the additional dependencies after the TNEQ setup above. Both 8 × 8 examples use scikit-learn's local digits dataset and a stratified split of 273 training images and 92 held-out images. The scripts train with the classical TNEQ strategy and PyTorch autograd, then use `mqc` for inference. They default to ideal simulation. See the [application examples](../examples/README.md#04-applications) for finite-shot simulation and PNG export.
 
 ```bash
 python -m pip install -e '.[applications]'
-python examples/tneq_images.py
-python examples/tneq_born_digits.py --output generated.npy
+python examples/04_applications/digit_classification.py
+python examples/04_applications/born_digit_generation.py --output generated.npy
 ```
 
-- [Classification](../examples/tneq_images.py) divides each image into four patches. The CPU maps the patches to four matrices. A single batched QCTN evaluates the 92 scores. Positive scores and ties predict 5. Each sample takes 14 modes. See [hardware packing](hardware.md#batching-and-budgets) for an experimental layout that packs up to seven of these samples into one graph.
-- [Generation](../examples/tneq_born_digits.py) trains a binary MPS using TNEQ graphs for amplitudes and normalization. The host groups pairs of pixels into 32 four-level sites. Sampling 32 images together takes 32 sequential optical steps with a peak of 72 modes. The output array has shape `(32, 8, 8)`. Choose a new file name for each run. Pass `--checkpoint paired.npz` to reuse compatible weights saved with `MPSBorn.save`.
-- [Reconstruction](../examples/tneq_images.py) uses one 28 × 28 image supplied as `python examples/tneq_images.py --mnist image.npy`. The script normalizes it to unit Frobenius norm and fits two cores joined by an eight-dimensional bond. The optical contraction uses 49 + 8 + 16 modes. Compare the normalized result against the classical strategy before restoring the input norm.
+- [Classification](../examples/04_applications/digit_classification.py) divides each image into four patches. The CPU maps the patches to four matrices. A single batched QCTN evaluates the 92 scores. Positive scores and ties predict 5. Each sample takes 14 modes. See [hardware packing](hardware.md#batching-and-budgets) for an experimental layout that packs up to seven of these samples into one graph.
+- [Generation](../examples/04_applications/born_digit_generation.py) trains a binary MPS using TNEQ graphs for amplitudes and normalization. The host groups pairs of pixels into 32 four-level sites. Sampling 32 images together takes 32 sequential optical steps with a peak of 72 modes. The output array has shape `(32, 8, 8)`. Choose a new file name for each run. Pass `--checkpoint paired.npz` to reuse compatible weights saved with `MPSBorn.save`.
+- [Reconstruction](../examples/04_applications/mnist_reconstruction.py) uses one 28 × 28 image supplied as `python examples/04_applications/mnist_reconstruction.py --mnist image.npy`. The script normalizes it to unit Frobenius norm and fits two cores joined by an eight-dimensional bond. The optical contraction uses 49 + 8 + 16 modes. Compare the normalized result against the classical strategy before restoring the input norm.
 
 ## Batched Born sampling
 
@@ -132,7 +139,7 @@ print(sample_discrete(model, 88, seed=42))
 print(sample(model, 88, seed=42))
 ```
 
-Run `python examples/tneq_inference.py --sites 3 --bond 2 --checkpoint weights.safetensors` with a matching gate checkpoint. To load a whole saved QCTN directly, call `qctn.load_cores(path)` on the matching graph. After loading new weights into the `tn` submodule, call `model.build()` again to reconstruct its conjugate branch and refresh any explicit `as_mps(model)` snapshots.
+Run `python examples/01_getting_started/tneq_quickstart.py --born --sites 3 --bond 2 --checkpoint weights.safetensors` with a matching gate checkpoint. To load a whole saved QCTN directly, call `qctn.load_cores(path)` on the matching graph. After loading new weights into the `tn` submodule, call `model.build()` again to reconstruct its conjugate branch and refresh any explicit `as_mps(model)` snapshots.
 
 ## Choosing a sampling path
 

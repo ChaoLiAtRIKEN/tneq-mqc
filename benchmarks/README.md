@@ -4,6 +4,8 @@ Run commands from the project root after installing the package. Use a CPU envir
 
 ## Local runs
 
+For a single CPU timing comparison and a look at optical coverage, run `python benchmarks/quick.py`. Use the multi-seed runs below for a fuller comparison.
+
 ```bash
 for stage in core prefix stress sampling wire
 do
@@ -43,6 +45,10 @@ The launcher uses Slurm's NIL export mode and starts Python in a clean environme
 - `wire` routes offline circuits and separately evaluates the effect of float32 protobuf serialization. No job is sent.
 
 The design varies one set of factors at a time. It does not exhaust the Cartesian product of every axis. The report rejects missing or duplicated configurations, non-optical paths, unexpected shot accounting, more than 100 modes and double-precision errors at or above the acceptance threshold. See [the original report](../docs/benchmark.md) for scoring details.
+
+## Recorded Ising correlations
+
+Run `python examples/04_applications/ising_1d.py --recorded` to check [53 aggregate estimates](ising_correlations.csv) against `tanh(βJ) ** distance`. The CSV groups three separate acquisitions by `chains` and `matrices`. Each used 8,192 shots. The `distance` column counts bonds from the first spin. Values below `matrices` use intermediate channels. See the [experiment notes](../docs/experiments.md#ising-correlations) for the confidence intervals and calibration context. These runs are separate from the validation cases below.
 
 ## Recheck the calibrated graph backend
 

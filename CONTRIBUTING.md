@@ -12,7 +12,7 @@ python -m pytest -q
 python benchmarks/qpu_verify.py
 ```
 
-The base suite skips the optional native strategy if TNEQ is unavailable. Follow the [TNEQ guide](docs/tneq.md) to install its extra dependencies and pinned source. Then run `python examples/tneq_inference.py` and repeat the full test suite.
+The base suite skips the optional native strategy if TNEQ is unavailable. Follow the [TNEQ guide](docs/tneq.md) to install its extra dependencies and pinned source. Then run `python examples/01_getting_started/tneq_quickstart.py` and repeat the full test suite.
 
 ## Propose a change
 

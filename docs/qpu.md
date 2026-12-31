@@ -130,7 +130,7 @@
 ~~~bash
 python benchmarks/qpu_verify.py
 python benchmarks/qpu_sweep.py
-python examples/09_hardware.py
+python examples/05_hardware/compile_circuit.py
 ~~~
 
 第一条使用[合成输入定义](../benchmarks/qpu_cases.py)和[脱敏结果](../benchmarks/qpu_results.jsonl)重建图摘要并对保存的输出重新评分。第二条在 20 个种子下对 300 组输入逐门传播精确矩，包含重复对照。理论噪声模型的最大相对误差为 9.56×10⁻¹⁶，使用 SDK 序列化角度后为 6.90×10⁻⁸。实测偏差还包含有限采样、标定误差、增益和漂移等影响。

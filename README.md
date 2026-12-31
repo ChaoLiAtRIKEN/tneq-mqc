@@ -2,7 +2,7 @@
 
 **Run tensor contractions with light.** Build a model in [TNEQ](https://github.com/minogame/tneq-qc) or write a NumPy-style `einsum`. TNEQ-MQC can fuse a chain of matrix products into a single optical circuit. Try it on a laptop, then run the same contraction on MQC3 hardware.
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [ASCII graph](#ascii-graph) · [Application gallery](#application-gallery) · [Hardware](#hardware-experiments) · [中文指南](docs/zh.md)
+[Quick start](#quick-start) · [Architecture](#architecture) · [ASCII graph](#ascii-graph) · [Application gallery](#application-gallery) · [Examples](examples/README.md) · [Hardware](#hardware-experiments) · [中文指南](docs/zh.md)
 
 ![One MNIST 5, its CPU reconstruction and the mean of three QPU reconstructions. Structural similarity to the target is 0.971 for the CPU and 0.958 for the QPU. The final panel shows the absolute difference between the two reconstructions.](docs/figures/mnist-reconstruction.png)
 
@@ -18,7 +18,7 @@
 
 ## Quick start
 
-The nine [numbered examples](#examples) run locally without a hardware account or API key. Start with Python 3.10+ on macOS or Linux.
+Start with Python 3.10+ on macOS or Linux. The [examples](examples/README.md) run offline by default. You can simulate your first circuit without a hardware account or API key.
 
 ```bash
 git clone https://github.com/ChaoLiAtRIKEN/tneq-mqc.git
@@ -26,7 +26,7 @@ cd tneq-mqc
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt .
-python examples/01_matrix_multiplication.py
+python examples/01_getting_started/matrix_multiplication.py
 ```
 
 Look for `Modes used 7` between the ideal and sampled results. Installation downloads [MQC3 1.0.0](requirements.txt) from GitHub. If you already have that SDK, use `python -m pip install .`.
@@ -82,10 +82,10 @@ git clone https://github.com/minogame/tneq-qc.git .deps/tneq-qc
 git -C .deps/tneq-qc checkout 716ddf520a70b265be2a8fccb5d4619c137725b7
 export PYTHONPATH="$PWD/.deps/tneq-qc${PYTHONPATH:+:$PYTHONPATH}"
 python -m pip install -e '.[tneq,applications]'
-python examples/tneq_chains.py
+python examples/01_getting_started/tneq_quickstart.py
 ```
 
-The script checks a matrix product, an inner product, an eleven-matrix chain and an Ising correlation. Each fits in one simulated circuit. [Use an existing model or checkpoint](docs/tneq.md#load-a-trained-born-machine).
+The script checks the two-tensor graph below against TNEQ’s classical strategy. Add `--born` to measure a marginal and sample bit strings. [Use an existing model or checkpoint](docs/tneq.md#load-a-trained-born-machine).
 
 ## ASCII graph
 
@@ -100,7 +100,7 @@ Two lines describe the network behind the handwritten 5. Each letter identifies 
 
 The two left legs give **7 × 7 = 49** rows. The right legs give **4 × 4 = 16** columns. The shared legs contribute **8 × 1 = 8** modes, for **49 + 8 + 16 = 73** in total.
 
-Switch from `einsum_default` to `mqc` to compare classical and optical contraction on the same model. This example uses random weights to check the wiring. The [MNIST script](examples/tneq_images.py) learns the weights shown above.
+Switch from `einsum_default` to `mqc` to compare classical and optical contraction on the same model. This example uses random weights to check the wiring. The [MNIST script](examples/04_applications/mnist_reconstruction.py) learns the weights shown above.
 
 ```python
 import torch
@@ -126,17 +126,35 @@ The last line prints `(28, 28) 1 73`. The permutation pairs each 7-dimensional i
 
 ## Application gallery
 
-Run these examples locally after [TNEQ setup](#use-a-tneq-model). The **Hardware** sections show recorded MQC3 measurements. The commands run in simulation.
+The **Hardware** sections show recorded MQC3 measurements. After [TNEQ setup](#use-a-tneq-model), you can simulate the examples locally. The Ising `--recorded` command needs only the base package. To [save your own plots](examples/README.md#04-applications), install the `plots` extra and add `--save-dir runs/gallery` to an application command.
 
 ### Reconstruct an MNIST image
 
-**Hardware** · [See the CPU and QPU images](docs/experiments.md#image-reconstruction) · [Source](examples/tneq_images.py)
+**Hardware** · [See the CPU and QPU images](docs/experiments.md#image-reconstruction) · [Source](examples/04_applications/mnist_reconstruction.py)
 
-Save a single 28 × 28 image as `image.npy` and run `python examples/tneq_images.py --mnist image.npy`. The script normalizes the image, fits two tensors on the CPU and compares the optical reconstruction with the classical fit. For a toy version with no dataset, [draw a 5 in the terminal](#draw-a-5-in-your-terminal).
+Save a single 28 × 28 image as `image.npy` and run `python examples/04_applications/mnist_reconstruction.py --mnist image.npy`. The script normalizes the image, fits two tensors on the CPU and compares the optical reconstruction with the classical fit. For a toy version with no dataset, [draw a 5 in the terminal](#draw-a-5-in-your-terminal).
+
+### Measure spin correlations in an Ising chain
+
+**Hardware** · [Source](examples/04_applications/ising_1d.py) · [Measurements](benchmarks/ising_correlations.csv) · [Correlation versus distance](docs/experiments.md#ising-correlations)
+
+How much of a correlation curve can one circuit measure? **Nine Ising chains shared one 72-mode circuit and 8,192 shots.** Each chain used three 2 × 2 transfer matrices at a different coupling. Across βJ values from −2 to 2, the measured endpoint correlation rose from −0.9404 to +0.9122. The mean absolute error across the nine points was **0.0202**.
+
+![Nine parallel Ising chains on MQC3. Measured endpoint correlations follow tanh cubed of beta J. The largest absolute error was 0.0674 at beta J equal to −1.5.](docs/figures/ising-parallel.png)
+
+The same shots also captured two shorter separations. Together they give **27 correlation estimates**. At negative coupling, spins alternate their preferred orientation, so the sign of the correlation changes with separation. [See all three curves and two longer chains](docs/experiments.md#ising-correlations).
+
+```bash
+# Score the published MQC3 results locally with the base package
+python examples/04_applications/ising_1d.py --recorded
+
+# Simulate nine chains with TNEQ and preview their packed layout
+python examples/04_applications/ising_1d.py --parallel 3
+```
 
 ### Contract eleven matrices in one circuit
 
-**Hardware** · [Source](examples/tneq_chains.py) · [Reproduce the calculation](docs/experiments.md#one-circuit-for-a-matrix-chain)
+**Hardware** · [Source](examples/02_optical_computing/matrix_chain_fusion.py) · [Reproduce the calculation](docs/experiments.md#one-circuit-for-a-matrix-chain)
 
 ![Logical coupling map for the chain. Two endpoint modes flank twelve groups of eight modes. The NumPy result is −1.154807 and the mean of four hardware runs is −1.155179.](docs/figures/matrix-chain.png)
 
@@ -144,33 +162,25 @@ Two length-eight vectors enclose eleven 8 × 8 orthogonal matrices. The compiler
 
 ### Classify handwritten 3s and 5s
 
-**Hardware** · [Source](examples/tneq_images.py) · [Test split and selection](docs/experiments.md#digit-classification)
+**Hardware** · [Source](examples/04_applications/digit_classification.py) · [Test split and selection](docs/experiments.md#digit-classification)
 
 ![All 20 hardware test images grouped by true digit. MQC3 predicted nine of ten 3s and all ten 5s correctly. The orange image is the one misclassified 3.](docs/figures/digit-classification.png)
 
 The CPU maps four patches of each 8 × 8 image to four matrices. One 14-mode circuit contracts them into a score. On a balanced subset of 20 test images, **MQC3 matched all 20 CPU predictions**, including the one mistake.
 
-Run `python examples/tneq_images.py` to train on scikit-learn’s digits and evaluate the full test split. The ideal simulator got **89 of 92** right.
+Run `python examples/04_applications/digit_classification.py` to train on scikit-learn’s digits and evaluate the full test split. The ideal simulator got **89 of 92** right.
 
 ### Generate 32 images with a Born machine
 
-**Ideal simulation** · [Source](examples/tneq_born_digits.py) · [How batched sampling works](docs/tneq.md#batched-born-sampling)
+**Ideal simulation** · [Source](examples/04_applications/born_digit_generation.py) · [How batched sampling works](docs/tneq.md#batched-born-sampling)
 
 ![All 32 binary 8 by 8 samples from the ideal simulator, in draw order. Some resemble a 3 or 5 and some have fragmented strokes.](docs/figures/born-samples.png)
 
 A matrix product state learns from binary versions of the same 3s and 5s. Each optical step updates all 32 images together. The CPU then draws two pixels per image. The gallery shows every sample in order after **32 sequential steps**. [Reproduce the samples](docs/experiments.md#born-machine-samples).
 
 ```bash
-python examples/tneq_born_digits.py --output generated.npy
+python examples/04_applications/born_digit_generation.py --output generated.npy
 ```
-
-### Measure spin correlations in an Ising chain
-
-**Ideal simulation** · [Source](examples/tneq_chains.py) · [Reproduce the curve](docs/experiments.md#ising-correlations)
-
-![Simulated correlations at 11 separations agree with the exact decay for an open one-dimensional Ising chain at zero field and beta J equal to 2. At separation 49 the correlation is 0.166105.](docs/figures/ising-correlation.png)
-
-How strongly are the ends of a 50-spin chain correlated? At zero field and βJ = 2, contracting **49 transfer matrices in one 100-mode circuit** gives **C(49) = 0.166105**. Run `python examples/tneq_chains.py` to check this endpoint against the exact solution.
 
 ## Hardware experiments
 
@@ -178,7 +188,7 @@ How strongly are the ends of a 50-spin chain correlated? At zero field and βJ =
 
 - **33 × 33 matrix multiplication.** One run produced 1,089 entries with **13.16% relative error** against NumPy at 8,192 shots. This is the largest real square pair that fits in the current layout.
 - **98-dimensional inner product.** Two length-98 real vectors use all 100 modes and produce one scalar. The first run had **2.66% relative error**.
-- **Four products in parallel.** MQC3 multiplied four different 3 × 3 matrices by the same matrix in one set of 8,192 shots. The batch had **3.60% relative error**. [Preview packing offline](examples/09_hardware.py).
+- **Four products in parallel.** MQC3 multiplied four different 3 × 3 matrices by the same matrix in one set of 8,192 shots. The batch had **3.60% relative error**. [Preview packing offline](examples/02_optical_computing/batch_parallelism.py).
 
 ### Do more shots help?
 
@@ -192,7 +202,7 @@ Each curve tracks one input. For the matrix chain, errors ranged from 0.52% to 1
 <summary><strong>Check recorded hardware results offline</strong></summary>
 
 ```bash
-python benchmarks/qpu_verify.py
+python examples/05_hardware/verify_measurements.py
 ```
 
 The script checks 23 circuit layouts and scores 20 saved outputs against NumPy. The median relative error was **3.78%**. The [hardware validation report (Chinese)](docs/qpu.md) includes the four-product batch. Its 33 × 33 test used a different input from the chart, with **12.08%** error for one run and **7.47%** for the mean of three.
@@ -203,22 +213,22 @@ The script checks 23 circuit layouts and scores 20 saved outputs against NumPy. 
 
 ## Examples
 
-Try `python examples/07_discrete_sampling.py` to generate your first bit strings, or pick another [example](examples/).
+[Browse all 20 examples](examples/README.md) or start with a question.
 
-- [Multiply matrices](examples/01_matrix_multiplication.py) or [contract real and complex tensors](examples/02_tensor_contraction.py) with `einsum`.
-- [Compute amplitudes](examples/03_mps_forward.py), [evaluate probabilities](examples/04_born_probability.py) or [condition on observations](examples/05_marginal_conditional.py) with a Born machine.
-- Generate [continuous samples](examples/06_continuous_sampling.py) or [correlated bit strings](examples/07_discrete_sampling.py) from a matrix product state.
-- [Compare simulators](examples/08_benchmark.py) or [preview a hardware job](examples/09_hardware.py).
+- **How do I contract tensors?** [Multiply two matrices](examples/01_getting_started/matrix_multiplication.py) or [try a real and complex einsum](examples/01_getting_started/tensor_contraction.py).
+- **What fits in one circuit?** Compare [chain fusion](examples/02_optical_computing/matrix_chain_fusion.py), [batch packing](examples/02_optical_computing/batch_parallelism.py) and [automatic tiling](examples/02_optical_computing/automatic_tiling.py). [Vary the shot count](examples/02_optical_computing/shot_scaling.py) for a matrix and a scalar.
+- **How does a Born machine generate data?** [Follow an MPS from amplitude to samples](examples/README.md#03-born-machine) or [generate handwritten digits](examples/04_applications/born_digit_generation.py).
+- **Can I check the hardware results locally?** [Compile a circuit](examples/05_hardware/compile_circuit.py) or [verify saved measurements](examples/05_hardware/verify_measurements.py).
 
 <details>
 <summary><strong>Train a small Born machine and sample it locally</strong></summary>
 
-The [training example](examples/train_mps.py) fits synthetic data on the CPU and writes a NumPy checkpoint. The next two commands load those weights.
+The [training example](examples/03_born_machine/train_mps.py) fits synthetic data on the CPU and writes a NumPy checkpoint. The next two commands load those weights.
 
 ```bash
-python examples/train_mps.py trained.npz
-python examples/04_born_probability.py trained.npz
-python examples/07_discrete_sampling.py trained.npz
+python examples/03_born_machine/train_mps.py trained.npz
+python examples/03_born_machine/probability.py trained.npz
+python examples/03_born_machine/discrete_sampling.py trained.npz
 ```
 
 [Explore Born machine sampling](docs/born.md)
@@ -260,7 +270,7 @@ Swap `1` and `2` in the row selection to draw a 2.
 
 ## Connect to MQC3
 
-Already have device access? [Prepare a calibrated graph](docs/hardware.md#prepare-a-calibrated-graph-offline) and inspect it offline first. Live execution requires an explicitly enabled `HardwareExecutor` and a trusted transport supplied by your deployment. [Follow the hardware guide](docs/hardware.md).
+Already have device access? Run `python examples/05_hardware/run_qpu.py` to [prepare a calibrated graph](docs/hardware.md#prepare-a-calibrated-graph-offline) and inspect it offline first. Live execution requires an explicitly enabled `HardwareExecutor` and a trusted transport supplied by your deployment. [Follow the hardware guide](docs/hardware.md).
 
 ## Under the hood
 

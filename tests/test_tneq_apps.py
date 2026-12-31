@@ -1,4 +1,4 @@
-"""Test image training and inference without downloading data or using a device."""
+"""Exercise the TNEQ applications offline without downloads or device access."""
 
 from importlib import import_module
 from pathlib import Path
@@ -13,12 +13,15 @@ torch = pytest.importorskip("torch")
 
 
 @pytest.fixture
-def images(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "examples"))
-    return import_module("tneq_images")
+def application(monkeypatch):
+    monkeypatch.syspath_prepend(
+        str(Path(__file__).resolve().parents[1] / "examples" / "04_applications")
+    )
+    return import_module
 
 
-def test_image_reconstruction_order_and_autograd(images):
+def test_image_reconstruction_order_and_autograd(application):
+    images = application("mnist_reconstruction")
     target = np.eye(28, k=1)
     a, b = images.fit_image(target, steps=4)
     optical = OpticalEngine()
@@ -29,7 +32,8 @@ def test_image_reconstruction_order_and_autograd(images):
     assert np.isfinite(result).all()
 
 
-def test_classifier_matches_per_image_reference(images):
+def test_classifier_matches_per_image_reference(application):
+    images = application("digit_classification")
     batch = np.random.default_rng(0).integers(0, 17, size=(5, 8, 8))
     labels = [3, 5, 5, 3, 5]
     state = torch.random.get_rng_state()
@@ -51,8 +55,8 @@ def test_classifier_matches_per_image_reference(images):
     assert optical.stats.classical_fallbacks == 0
 
 
-def test_born_output_and_checkpoint_validation(images):
-    demo = import_module("tneq_born_digits")
+def test_born_output_and_checkpoint_validation(application):
+    demo = application("born_digit_generation")
     cores = [np.eye(4)[i % 4].reshape(1, 4, 1) for i in range(32)]
     with pytest.raises(ValueError, match="32 four-level"):
         demo.generate(cores[:-1])
@@ -61,3 +65,61 @@ def test_born_output_and_checkpoint_validation(images):
     row = [0, 0, 0, 1, 1, 0, 1, 1]
     np.testing.assert_array_equal(pixels, np.tile(row, (3, 8, 1)))
     assert optical.stats.circuits == 32
+
+
+@pytest.mark.parametrize("distance, modes", [(3, 72), (4, 90)])
+def test_parallel_ising_matches_packed_graph(application, monkeypatch, distance, modes):
+    from test_calibrated_physics import graph_samples
+
+    from tneq_mqc import HardwareExecutor, PathCalibration
+    from tneq_mqc.calibration import graph_digest
+    from tneq_mqc.tneq import contract_chain
+
+    demo = application("ising_1d")
+    layers = demo.parallel_chain(distance)
+    expected = np.tanh(np.linspace(-2, 2, 9)) ** distance
+
+    optical = OpticalEngine()
+    endpoints = contract_chain(layers, engine=optical)
+    np.testing.assert_allclose(demo.correlation(endpoints), expected, atol=1e-12)
+    assert optical.stats.circuits == 9
+
+    # Compare the explicit preview with the graph chosen by the calibrated TNEQ path.
+    plan = demo.packed_plan(layers)
+    assert (plan.batch_size, plan.modes, plan.copies) == (9, modes, 1)
+
+    def offline_samples(self, graph):
+        assert graph_digest(graph) == plan.graph_sha256
+        return graph_samples(plan, self.calibration)
+
+    monkeypatch.setattr(HardwareExecutor, "sample_graph", offline_samples)
+    packed = OpticalEngine(
+        HardwareExecutor(calibration=PathCalibration()),
+        max_circuits=1,
+        pack_four_matrix_chains=True,
+    )
+    actual = contract_chain(layers, engine=packed)
+    np.testing.assert_allclose(actual, endpoints, atol=1e-12)
+    assert packed.stats.circuits == 1 and packed.stats.peak_modes == modes
+    assert packed.stats.optical_products == 9 * (distance - 1)
+    assert packed.stats.classical_fallbacks == 0
+
+
+def test_ising_recorded_scores(application):
+    demo = application("ising_1d")
+    series = list(demo.recorded_series())
+    assert [len(rows) for _, rows in series] == [9, 9, 9, 9, 17]
+    scores = []
+    for index, (_, rows) in enumerate(series):
+        if index < 3:
+            np.testing.assert_array_equal(rows["betaJ"], demo.COUPLINGS)
+            assert np.all(rows["distance"] == index + 1)
+        else:
+            np.testing.assert_array_equal(rows["distance"], np.arange(1, len(rows) + 1))
+        assert np.all(rows["ci_low"] <= rows["estimate"])
+        assert np.all(rows["estimate"] <= rows["ci_high"])
+        exact = np.tanh(rows["betaJ"]) ** rows["distance"]
+        scores.append(np.mean(np.abs(rows["estimate"] - exact)))
+    np.testing.assert_allclose(
+        scores, [0.016189, 0.016064, 0.020218, 0.031402, 0.095688], atol=5e-7
+    )

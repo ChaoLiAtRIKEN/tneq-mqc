@@ -1,17 +1,20 @@
-"""Prepare calibrated graph and legacy circuit jobs offline. No credentials or submission."""
+"""Prepare a calibrated graph and a legacy circuit offline without submitting either job."""
 
+import argparse
 from dataclasses import replace
 
-import numpy as np
-from mqc3.pb.mqc3_cloud.scheduler.v1.job_pb2 import Job
 
-from tneq_mqc import HardwareExecutor, PathCalibration
-from tneq_mqc.calibration import compile_batch
-from tneq_mqc.compiler import compile_chain
-from tneq_mqc.hardware import lower_to_machinery
+def main(argv=None):
+    argparse.ArgumentParser(description=__doc__).parse_args(argv)
 
+    import numpy as np
+    from mqc3.pb.mqc3_cloud.scheduler.v1.job_pb2 import Job
 
-def main():
+    from tneq_mqc import HardwareExecutor, PathCalibration
+    from tneq_mqc.calibration import compile_batch
+    from tneq_mqc.compiler import compile_chain
+    from tneq_mqc.hardware import lower_to_machinery
+
     a = np.array([[1.0, -0.5], [0.25, 0.0]])
     b = np.array([[0.5, 0.25], [0.25, 1.0]])
     pairs = [[a, b], [a, b[:, ::-1] * 2]]

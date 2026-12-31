@@ -2,7 +2,7 @@
 
 [中文速览](#中文速览)
 
-Run `python examples/09_hardware.py` after installing the package. The demo prepares two MQC3 1.0.0 job templates locally. It makes no connection, reads no credentials and submits nothing. The first template packs two products with two copies each into one 24-mode graph. The second preserves the original six-mode circuit example.
+Run `python examples/05_hardware/compile_circuit.py` after installing the package. The demo prepares two MQC3 1.0.0 job templates locally. It makes no connection, reads no credentials and submits nothing. The first template packs two products with two copies each into one 24-mode graph. The second preserves the original six-mode circuit example.
 
 | Use case | Preparation | Readout |
 |---|---|---|
@@ -105,6 +105,8 @@ The parser maps macronode IDs and their up (`m_b`) and left (`m_d`) channels to 
 
 ## Trusted transport boundary
 
+[Run the preflight](../examples/05_hardware/run_qpu.py) with `python examples/05_hardware/run_qpu.py --shots 8192`. This compiles a single 3 × 3 matrix product locally and prints its graph digests. To submit that product, the operator must also pass both `--submit` and `--transport MODULE:FACTORY`. The named zero-argument factory must return the trusted callable described below. Check the bundled calibration snapshot against the device before using it. The example never retries a submission.
+
 No transport is installed by default. `prepare_graph` and `prepare` build credential-free `job_pb2.Job` messages with state saving disabled and a 180-second execution timeout. They never submit. Calling a device method on a disabled executor raises.
 
 1. A deployment provides the `tneq_mqc.hardware.Transport` callable, receiving binary job data and a keyword-only `credential`. Authenticate separately over a private connection. MQC3 1.0.0's standard submission request embeds a credential, which conflicts with this boundary.
@@ -122,7 +124,7 @@ Run `python -m pytest tests/test_calibration.py tests/test_calibrated_physics.py
 
 ## 中文速览
 
-运行 `python examples/09_hardware.py` 可离线检查两种 MQC3 任务。第一个图把两组矩阵乘法各复制两份，共占 24 个逻辑模式。第二个任务保留旧版电路接口。示例无需账户，不读取密钥，也不提交任务。
+运行 `python examples/05_hardware/compile_circuit.py` 可离线检查两种 MQC3 任务。第一个图把两组矩阵乘法各复制两份，共占 24 个逻辑模式。第二个任务保留旧版电路接口。示例无需账户，不读取密钥，也不提交任务。
 
 校准参数来自静态记录。请从同一份可信校准记录中读取 `initial_variance`、`variance_per_step`、增益上限和 `topology_sha256`。编译器按实际光路的步数估计参考端方差，并据此调整第一组 CZ 门的增益。拓扑摘要允许 CZ 权重变化。传输层还须核对服务端实际执行的完整图、任务归属和 shots 数，单独的 `GraphResult` 无法证明这些信息。
 

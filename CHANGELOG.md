@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add [parallel Ising chains](docs/experiments.md#ising-correlations) to the application gallery. Preview nine chains in one graph and score three recorded MQC3 runs offline.
+
+- Organize [examples](examples/README.md) by topic. Split the chain and image demos into separate commands, add offline plots and make live submission an explicit opt-in. The [migration guide](examples/README.md#moving-from-the-flat-layout) maps old paths to their replacements.
 - Add `tneq_mqc.tneq` for matrix chains, importing MPS weights into TNEQ and sampling batches of discrete or continuous outcomes from TNEQ Born machines.
 - Train and evaluate handwritten digit examples with TNEQ. Install the optional `applications` extra for the local scikit-learn dataset.
 - Fuse matrix chains across broadcast batches. Apply `max_circuits` to each fused segment across its batch. Calibrated hardware users can opt into packing independent four-matrix chains with `pack_four_matrix_chains=True`.

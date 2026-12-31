@@ -14,14 +14,16 @@ Use a clean Git checkout with full history and a fresh [development environment]
 ```bash
 python -m ruff check .
 python -m pytest -q
-for script in examples/0*.py; do python "$script" || exit 1; done
-python benchmarks/qpu_verify.py
+python examples/01_getting_started/matrix_multiplication.py
+python examples/05_hardware/compile_circuit.py
+python examples/05_hardware/verify_measurements.py
+python examples/05_hardware/run_qpu.py
 python -m build
 python tools/audit_release.py dist
 git status --short
 ```
 
-Repeat the tests with the [optional TNEQ integration](tneq.md). Install the resulting wheel in a separate virtual environment with `python -m pip install -r requirements.txt dist/*.whl`. Run `python -m pip check` and `python examples/01_matrix_multiplication.py`.
+Check both standalone jobs and the TNEQ job in the [CI workflow](../.github/workflows/ci.yml) for coverage of all [examples](../examples/README.md). Repeat the tests with the [optional TNEQ integration](tneq.md). Install the resulting wheel in a separate virtual environment with `python -m pip install -r requirements.txt dist/*.whl`. Run `python -m pip check` and `python examples/01_getting_started/matrix_multiplication.py`.
 
 The audit scans tracked files, reachable Git history and the contents of both distribution formats for common secret patterns and private paths. Review the files manually as well. For a source archive without Git metadata, `python tools/audit_release.py dist --artifacts-only` checks only the built distributions.
 

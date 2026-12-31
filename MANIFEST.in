@@ -3,7 +3,9 @@ recursive-include docs *.md
 include docs/figures/mnist-reconstruction.png docs/figures/matrix-chain.png docs/figures/shot-budget.png
 include docs/figures/tneq-mqc.svg docs/figures/architecture.svg docs/figures/mnist-graph.png
 include docs/figures/digit-classification.png docs/figures/born-samples.png docs/figures/ising-correlation.png
-recursive-include examples *.py
+include docs/figures/ising-parallel.png docs/figures/ising-distance.png
+include benchmarks/ising_correlations.csv
+recursive-include examples *.py *.md
 recursive-include tests *.py
 recursive-include benchmarks *.py *.sh *.md
 include benchmarks/qpu_results.jsonl
