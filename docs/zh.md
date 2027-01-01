@@ -49,9 +49,9 @@ print(tneq_mqc.current_engine().stats)
 
 原生接口支持 `calculate_probability`、`full_probability`、`marginal_probability`、`sample` 和 `sample_discrete`。在固定版本中，测量张量的原地更新可能保留到下一次调用。复用网络时，用 `with preserve_measurements(combined):` 分别包裹每次调用。加载原生训练权重前，先建立和训练时相同的图。通过 `load_cores` 读入后重新构建组合图。若模型权重需要梯度，推断时使用 `torch.no_grad()`。详见[完整示例](tneq.md)。
 
-## 用 TNEQ 运行七个应用
+## 用 TNEQ 运行应用示例
 
-在完成上面的 TNEQ 安装后，可用以下命令运行。应用默认使用本地理想模拟器。`shot_scaling.py` 还会模拟有限采样。
+在完成上面的 TNEQ 安装后，可用以下命令运行。所有命令都在本地执行。MC_Maze 默认复算实验记录，其余应用默认使用理想模拟器。`shot_scaling.py` 还会模拟有限采样。
 
 ```bash
 python examples/02_optical_computing/matrix_chain_fusion.py
@@ -72,9 +72,21 @@ python examples/04_applications/born_digit_generation.py --complete --shots 8192
 - [分类示例](../examples/04_applications/digit_classification.py)训练 3 和 5 的分类器。CPU 将四个图块分别映射为矩阵，再对整个测试集调用一次 TNEQ 收缩。每个样本的三次乘法自动融合。若要重建一张 MNIST 图片，准备一个 28 × 28 的 NumPy 数组文件，运行 `python examples/04_applications/mnist_reconstruction.py --mnist image.npy`。
 - [生成示例](../examples/04_applications/born_digit_generation.py)用 TNEQ 训练 Born Machine，再调用 `tneq_mqc.tneq.sample_discrete`。每一步通过 TNEQ 一起更新 32 张图片的前缀，主机计算条件概率并抽样。每两个像素构成一个四态站点，32 步后输出形状为 `(32, 8, 8)` 的数组。
 
-`04_applications` 下的四个入口的模拟模式都支持 `--shots 8192` 和 `--seed 42`，仅用于本地模拟。使用 `python -m pip install -e '.[plots]'` 安装绘图依赖后，可以加 `--save-dir runs/gallery` 导出 PNG。请为重复运行选择新的输出目录。
+上述 Ising 和手写数字示例的模拟模式支持 `--shots 8192` 和 `--seed 42`。使用 `python -m pip install -e '.[plots]'` 安装绘图依赖后，可以加 `--save-dir runs/gallery` 导出 PNG。请为重复运行选择新的输出目录。
 
 两个 8 × 8 示例使用 scikit-learn 自带的手写数字。训练使用 TNEQ 经典策略及 PyTorch 自动微分，推断切换到 `mqc` 策略。一个批次可以包含多张光路，具体数量见 `engine.stats.circuits`。详见[批量融合和采样](tneq.md#automatic-chain-fusion)。
+
+### 根据手部运动生成神经活动
+
+[MC_Maze 示例](../examples/04_applications/mc_maze.py)用 35 个局域张量表示 32 个神经元和 3 个运动状态位，键维度为 4。每个 50 ms 窗口按八种运动状态中的一种独立抽样。第一条命令只需基础安装，第二条命令使用仓库内置模型和 TNEQ 重新生成经典与有限采样结果。
+
+```bash
+python examples/04_applications/mc_maze.py --recorded
+python examples/04_applications/mc_maze.py --simulate --per-state 128 --shots 8192 --output runs/maze.csv
+python examples/04_applications/mc_maze.py --recorded runs/maze.csv
+```
+
+复算真机样本时，运动调制相关系数约为 0.548，496 对神经元的关联矩阵上三角元素相关系数约为 0.242，群体活跃数分布的平均 TV 距离约为 0.159。安装绘图依赖后，给第一条命令加上 `--save-dir runs/maze` 可导出三项对比图。[复现说明](mc-maze.md#reproduce-the-experiment)包括官方 NWB 文件的下载地址、从头训练步骤和硬件任务预算。真机执行需显式提供 `--submit` 和可信传输适配器。
 
 ### 用 Born Machine 补全手写数字
 

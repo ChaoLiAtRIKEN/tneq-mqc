@@ -55,6 +55,7 @@ jobs:
           python "$born/probability.py" "$RUNNER_TEMP/trained.npz"
           python "$born/discrete_sampling.py" "$RUNNER_TEMP/trained.npz"
           python examples/04_applications/ising_1d.py --recorded
+          python examples/04_applications/mc_maze.py --recorded
           python examples/05_hardware/compile_circuit.py
           python examples/05_hardware/verify_measurements.py
           python examples/05_hardware/run_qpu.py
@@ -115,6 +116,9 @@ jobs:
           python "$apps/mnist_reconstruction.py" --mnist "$out/image.npy" --save-dir "$out"
           python "$apps/digit_classification.py" --save-dir "$out"
           python "$apps/born_digit_generation.py" --output "$out/digits.npy" --save-dir "$out"
+          python "$apps/mc_maze.py" --recorded --save-dir "$out"
+          python "$apps/mc_maze.py" --simulate --per-state 5 --output "$out/maze.csv"
+          python "$apps/mc_maze.py" --recorded "$out/maze.csv"
           python - "$out" <<'PY'
           import sys
           from pathlib import Path

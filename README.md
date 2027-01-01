@@ -126,7 +126,7 @@ The last line prints `(28, 28) 1 73`. The permutation pairs each 7-dimensional i
 
 ## Application gallery
 
-The **Hardware** sections show recorded MQC3 measurements. The MC_Maze animation uses saved results. After [TNEQ setup](#use-a-tneq-model), you can simulate the other examples locally. The Ising `--recorded` command needs only the base package. To [save your own plots](examples/README.md#04-applications), install the `plots` extra and add `--save-dir runs/gallery` to an application command.
+The **Hardware** sections show recorded MQC3 measurements. With the base package you can replay the MC_Maze and Ising results offline. After [TNEQ setup](#use-a-tneq-model), you can simulate all five applications locally. To [save your own plots](examples/README.md#04-applications), install the `plots` extra and add `--save-dir runs/gallery` to an application command.
 
 ### Which side shows the real brain recording?
 
@@ -141,11 +141,19 @@ Each amber dot marks a neuron that fired at least once in 50 ms. The brain layou
 
 **B is the recording. A was generated with light.** For each 50 ms window we chose a separate sample matching the hand movement. MQC3 contracted the tensors and a CPU sampled the firing pattern.
 
-Which two neurons tended to fire together most? Across the full experiment, **the same pair came first in both sets**. Agreement across all 496 pairs was weak (r = 0.24).
+Which two neurons had the strongest positive correlation? Across the full experiment, **the same pair came first in both sets**. Agreement across all 496 pairs was weak (r = 0.24).
 
 ![Neurons 106 and 72 had the highest positive correlation in both sets. The correlation was 0.158 for the model and 0.174 for the recording.](docs/figures/mc-maze-pair.png)
 
-**Hardware** · [How we generated 1,024 patterns](docs/mc-maze.md) · [Compare all 496 pairs](benchmarks/mc_maze_pairs.csv)
+**Hardware** · [Source](examples/04_applications/mc_maze.py) · [Reproduce the experiment](docs/mc-maze.md#reproduce-the-experiment) · [Compare all 496 pairs](benchmarks/mc_maze_pairs.csv)
+
+```bash
+# Recompute the three comparisons from saved samples
+python examples/04_applications/mc_maze.py --recorded
+
+# After TNEQ setup, generate 1,024 fresh patterns per method with the fitted model
+python examples/04_applications/mc_maze.py --simulate --per-state 128 --shots 8192
+```
 
 </details>
 
@@ -273,7 +281,7 @@ The script checks 23 circuit layouts and scores 20 saved outputs against NumPy. 
 
 ## Examples
 
-[Browse all 20 examples](examples/README.md) or start with a question.
+[Browse all 21 examples](examples/README.md) or start with a question.
 
 - **How do I contract tensors?** [Multiply two matrices](examples/01_getting_started/matrix_multiplication.py) or [try a real and complex einsum](examples/01_getting_started/tensor_contraction.py).
 - **What fits in one circuit?** Compare [chain fusion](examples/02_optical_computing/matrix_chain_fusion.py), [batch packing](examples/02_optical_computing/batch_parallelism.py) and [automatic tiling](examples/02_optical_computing/automatic_tiling.py). [Vary the shot count](examples/02_optical_computing/shot_scaling.py) for a matrix and a scalar.

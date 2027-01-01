@@ -2,7 +2,7 @@
 
 [Getting started](#01-getting-started) · [Optical computing](#02-optical-computing) · [Born machine](#03-born-machine) · [Applications](#04-applications) · [Hardware](#05-hardware) · [中文指南](../docs/zh.md)
 
-Run these commands from the repository root after the [base installation](../README.md#quick-start). All 20 scripts default to local execution. None of the commands on this page submits a hardware job.
+Run these commands from the repository root after the [base installation](../README.md#quick-start). All 21 scripts default to local execution. None of the commands on this page submits a hardware job.
 
 **First circuit.** Multiply two matrices and check the answer against NumPy.
 
@@ -58,7 +58,7 @@ This four-site checkpoint differs from the paired 32-site digit model below. The
 
 ## 04 Applications
 
-All four models use TNEQ. The Ising example can also read recorded results with the base package alone. Training runs on the CPU. Inference defaults to ideal optical simulation. Add `--shots 8192 --seed 42` for simulated sampling noise. The training seeds stay fixed.
+All five applications use TNEQ. The Ising and MC_Maze examples can also analyze saved results with the base package alone. Training runs on the CPU. Ising and the digit examples default to ideal optical simulation. Add `--shots 8192 --seed 42` for simulated sampling noise. MC_Maze uses fixed sampling seeds for comparison with the published experiment.
 
 After [TNEQ setup](../docs/tneq.md), install `applications` for the two scikit-learn digit examples and `plots` for optional PNG export. Neither Ising nor single-image reconstruction requires a dataset download.
 
@@ -68,6 +68,24 @@ python examples/04_applications/ising_1d.py --parallel 3 --save-dir runs/gallery
 python examples/04_applications/digit_classification.py --save-dir runs/gallery
 python examples/04_applications/born_digit_generation.py --output generated.npy --save-dir runs/gallery
 ```
+
+### Generate neural activity from hand movement
+
+[MC_Maze](04_applications/mc_maze.py) uses a 35-site Born machine to generate 32 binary neuron states for each of eight movement conditions. Compare movement modulation, all 496 neuron pairs and the distribution of active neuron counts.
+
+```bash
+# Start here. No dataset download, TNEQ checkout or hardware access required.
+python examples/04_applications/mc_maze.py --recorded
+
+# After TNEQ setup, run a single 40-path batch, then the full comparison.
+python examples/04_applications/mc_maze.py --simulate --per-state 5
+python examples/04_applications/mc_maze.py --simulate --per-state 128 --shots 8192 --output runs/maze.csv
+
+# With the plots extra, render the archived three-way comparison.
+python examples/04_applications/mc_maze.py --recorded --save-dir runs/gallery
+```
+
+Use `--recorded runs/maze.csv` to inspect your new samples. See [the full procedure](../docs/mc-maze.md#reproduce-the-experiment) to train from the public NWB file, use your own fitted model or connect a trusted hardware transport.
 
 ### Complete handwritten digits
 

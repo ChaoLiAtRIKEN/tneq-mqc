@@ -56,6 +56,12 @@ From a checkout or extracted source distribution, run `python benchmarks/verify_
 
 These files support checking decoded predictions and sampling decisions. They omit raw device readouts and model weights. See [digit data and attribution](../docs/experiments.md#born-machine-samples) for the source of the binarized images.
 
+## Recorded MC_Maze generation
+
+Run `python examples/04_applications/mc_maze.py --recorded` to recompute the comparisons in the [experiment guide](../docs/mc-maze.md). The [reference file](mc_maze_reference.json) contains the 32 ordered unit indices, eight velocity centers (m/s), 35 real MPS cores and two aggregate counts for each state. `counts[s][k]` counts windows with exactly `k` active neurons. `coactive[s][i][j]` counts windows where both neurons were active, so the diagonal gives single-neuron counts. The source is [MC_Maze, DANDI 000128](https://dandiarchive.org/dandiset/000128/0.220113.0400).
+
+The [sample file](mc_maze_samples.csv) contains 128 draws per state in draw-major order. Each of `cpu`, `sim` and `qpu` is a string of 32 bits in unit order. Preserve leading zeros. These are generated samples after classical decoding and sampling. The files exclude raw device readouts and individual recorded spike trains. The [pair table](mc_maze_pairs.csv) contains all 496 correlations rounded to eight decimal places for each method and the held-out data.
+
 ## Recorded Ising correlations
 
 Run `python examples/04_applications/ising_1d.py --recorded` to check [53 aggregate estimates](ising_correlations.csv) against `tanh(βJ) ** distance`. The CSV groups three separate acquisitions by `chains` and `matrices`. Each used 8,192 shots. The `distance` column counts bonds from the first spin. Values below `matrices` use intermediate channels. See the [experiment notes](../docs/experiments.md#ising-correlations) for the confidence intervals and calibration context. These runs are separate from the validation cases below.
